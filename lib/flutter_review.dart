@@ -164,10 +164,6 @@ Future<ReviewResult> review({
         name: root,
   };
   // Read in the whole files, also when the model gets the changed parts only.
-  final Map<String, Map<int, String>> routerLines = routerLinesOf(
-    files,
-    sources,
-  );
   final List<String> widgetLines = untestedWidgetLines(
     files,
     sources,
@@ -248,7 +244,6 @@ Future<ReviewResult> review({
             testFiles: testFiles,
             testExpects: testExpects,
             packages: packages,
-            routerLines: routerLines,
             widgetLines: widgetLines,
           ),
         ),
@@ -340,49 +335,6 @@ Future<ReviewResult> review({
         },
       );
 
-  // A rule with a "Remark place", such as T5, gets its remark on the test
-  // line that shows the problem, wherever the model put it. With no such
-  // line, the pull request has nothing that the rule is about: T5 is about
-  // the tests of the pull request, and a pull request that adds no
-  // `pumpAndSettle(` has no test that waits for the end only.
-  final List<RejectedFinding> noPlace = <RejectedFinding>[];
-  for (int i = 0; i < checked.accepted.length; i++) {
-    final Finding finding = checked.accepted[i];
-    final Rule? rule = sent
-        .where((Rule r) => r.id == finding.rule && r.remarkPlace != null)
-        .firstOrNull;
-    if (rule == null) {
-      continue;
-    }
-    final (DiffFile, int)? place = _remarkPlace(
-      files,
-      rule.remarkPlace!,
-      rule.remarkPlaceAfter,
-    );
-    if (place == null) {
-      noPlace.add(
-        RejectedFinding(
-          finding,
-          'no added test line contains `${rule.remarkPlace}`',
-        ),
-      );
-      continue;
-    }
-    final (DiffFile file, int line) = place;
-    checked.accepted[i] = Finding(
-      rule: finding.rule,
-      file: file.path,
-      line: line,
-      message: finding.message,
-      evidence: file.newLineText[line]!.trim(),
-      convention: finding.convention,
-    );
-  }
-  checked.accepted.removeWhere(
-    (Finding finding) =>
-        noPlace.any((RejectedFinding r) => identical(r.finding, finding)),
-  );
-
   // A rule with "Remark place: the list widget built with the loop ...", such
   // as P5, gets its remark on that widget when the model put it on a widget
   // around it, such as the `Column` that holds the list.
@@ -410,10 +362,7 @@ Future<ReviewResult> review({
     }
   }
 
-  final List<RejectedFinding> rejected = <RejectedFinding>[
-    ...checked.rejected,
-    ...noPlace,
-  ];
+  final List<RejectedFinding> rejected = <RejectedFinding>[...checked.rejected];
   // The remarks decided by the code of the agent need no check: they are on
   // an added line, by construction.
   final List<Finding> placed = <Finding>[...checked.accepted, ...codeFindings];
@@ -640,7 +589,6 @@ Future<ReviewResult> review({
             testFiles: testFiles,
             testExpects: testExpects,
             packages: packages,
-            routerLines: routerLines,
             widgetLines: widgetLines,
           ),
         );
@@ -818,34 +766,6 @@ String? storedField(String code) =>
     (RegExp(r'\bBuildContext\??\s+(\w+)').firstMatch(code) ??
             RegExp(r'([A-Za-z_$][\w$]*)\s*=\s*context\b').firstMatch(code))
         ?.group(1);
-
-/// The added test line that contains [text], in the test files of [files]:
-/// the first one whose line before contains [after], else the first one.
-/// Null when no added test line contains [text].
-(DiffFile, int)? _remarkPlace(
-  List<DiffFile> files,
-  String text,
-  String? after,
-) {
-  final List<(DiffFile, int)> lines = <(DiffFile, int)>[
-    for (final DiffFile file in files.where((DiffFile f) => isTestFile(f.path)))
-      for (final int line in file.addedLines.toList()..sort())
-        if ((file.newLineText[line] ?? '').contains(text)) (file, line),
-  ];
-  if (after != null) {
-    for (final (DiffFile file, int line) in lines) {
-      // The line before, with blank lines skipped.
-      int before = line - 1;
-      while ((file.newLineText[before] ?? 'x').trim().isEmpty) {
-        before--;
-      }
-      if ((file.newLineText[before] ?? '').contains(after)) {
-        return (file, line);
-      }
-    }
-  }
-  return lines.firstOrNull;
-}
 
 final RegExp _packageUri = RegExp(r'`package:[^`]+`');
 final RegExp _importLine = RegExp(r'^\s*(import|export)\s');

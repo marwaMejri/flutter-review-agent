@@ -20,7 +20,7 @@ void main() {
       'P1', 'P2', 'P3', 'P5', 'P9', //
       'B2', 'MEM1', 'MEM2', 'MEM3', //
       'B4', 'B5', //
-      'T3', 'T4', 'T5', //
+      'T3', 'T4', //
       'M1', 'M2', 'M3', 'M4',
     ]);
   });
@@ -219,13 +219,6 @@ diff --git a/lib/app/router.dart b/lib/app/router.dart
     expect(t4.onePerPullRequest, isFalse);
     expect(t3.needsBehaviorLine, isTrue);
     expect(t4.needsBehaviorLine, isFalse);
-    expect(
-      rules.firstWhere((Rule r) => r.id == 'T5').remarkPlace,
-      'pumpAndSettle(',
-    );
-    expect(t3.remarkPlace, isNull);
-    expect(rules.firstWhere((Rule r) => r.id == 'T5').remarkPlaceAfter, 'tap(');
-    expect(t3.remarkPlaceAfter, isNull);
   });
 
   test('reads the texts that the line of a remark must contain', () {
@@ -288,11 +281,9 @@ diff --git a/lib/app/router.dart b/lib/app/router.dart
           .remarkOnUndisposed,
       isTrue,
     );
-    expect(p9.remarkPlace, isNull);
     final Rule p5 = parseRules(File('rules/performance.md').readAsStringSync())
         .firstWhere((Rule r) => r.id == 'P5');
     expect(p5.remarkOnListWithLoop, isTrue);
-    expect(p5.remarkPlace, isNull);
     expect(p9.remarkOnListWithLoop, isFalse);
   });
 

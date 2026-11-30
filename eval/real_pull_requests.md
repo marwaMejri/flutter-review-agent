@@ -2422,3 +2422,32 @@ Remarks checked by a Flutter developer: lichess `022091d6e`
 (`engine_gauge.dart` line 174) and fluffychat `72895c4b2`
 (`call_overlay.dart` line 55), both right. The other new remarks were
 checked by reading the code only.
+
+## v1.1: T5 removed
+
+T5 ("An animated navigation tested only at the end") is no longer a rule
+of the agent. Its source is one measurement: in an app migrated to
+`material_ui`, with `go_router` 17.5.0, the page transitions disappeared
+with no error, and came back with `go_router` 18.1.0. A test that ends
+with `pumpAndSettle()` cannot see it: it "essentially waits for all
+animations to have completed" (WidgetTester.pumpAndSettle).
+
+Why it is removed:
+
+- On the 50 real pull requests, T5 made no right remark. It was sent on 7 of
+  them and on 8 test pull requests; only #14, written for it, expected a
+  remark.
+- As written, it applied to any new route or new `name:` in a `GoRoute`,
+  which does not change a transition: a remark there asks for a test that
+  the change does not need.
+- The case it comes from is a dependency change in an app that migrates to
+  `material_ui`, which M2 of the pack already flags. The lesson is now in
+  M2: after such an update, check that the page transitions still play, a
+  test that ends with `pumpAndSettle()` cannot see a transition that
+  disappeared.
+
+Also removed, used by T5 only: the fact of the added lines inside a router
+call in the prompt, and the "Remark place" on the first added
+`pumpAndSettle(` after a `tap(`. The eval cases `T5-flag` and `T5-ok` are
+removed. #14 now expects no remark. The results of v1 above are kept as
+they were measured.

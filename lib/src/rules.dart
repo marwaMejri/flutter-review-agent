@@ -59,30 +59,6 @@ class Rule {
     ];
   }
 
-  /// The text of the test line where a remark of the rule goes, from a
-  /// `Remark place: the first added test line that contains ...` line, such
-  /// as `pumpAndSettle(` for T5. Null when there is none.
-  String? get remarkPlace {
-    final String? field = _field('Remark place');
-    if (field == null ||
-        !field.startsWith('the first added test line that contains')) {
-      return null;
-    }
-    return _code.firstMatch(field)?.group(1);
-  }
-
-  /// The text that the line before the [remarkPlace] line should contain,
-  /// from `Remark place: ... right after a ...`, such as `tap(` for T5: the
-  /// `pumpAndSettle()` that follows a tap, not the one after `pumpWidget`.
-  /// Null when there is none.
-  String? get remarkPlaceAfter {
-    final String? field = _field('Remark place');
-    if (remarkPlace == null || !field!.contains(' right after a ')) {
-      return null;
-    }
-    return _code.allMatches(field).elementAtOrNull(1)?.group(1);
-  }
-
   /// Whether the code of the agent decides the rule, with no model (see
   /// `codeChecks`), from a `Checked by: the code of the agent` line.
   bool get checkedByCode => _field('Checked by') == 'the code of the agent';

@@ -72,8 +72,6 @@ Answer with JSON only, in this form:
 /// [addedExpects]), when [files] is only a part of it. [packages] gives the
 /// folder of each package of the repository by its name in its pubspec (see
 /// [packageRoot]), to read the `package:` imports.
-/// [routerLines] are the added lines inside a router or app call, by file and
-/// line (see [routerLinesOf]); they are found in [sources] when not given.
 /// [widgetLines] are the added lines of a widget that no test of the pull
 /// request renders (see [untestedWidgetLines]); they are found in [files] and
 /// [sources] when not given.
@@ -86,7 +84,6 @@ String buildUserPrompt({
   List<String>? testFiles,
   List<String>? testExpects,
   Map<String, String> packages = const <String, String>{},
-  Map<String, Map<int, String>>? routerLines,
   List<String>? widgetLines,
 }) {
   // A fact the model cannot guess wrong: without it, a small model sometimes
@@ -243,25 +240,6 @@ String buildUserPrompt({
       ..writeln(
         'Added lines that export `package:flutter/material.dart` or '
         '`package:flutter/cupertino.dart`: ${sdkExports.join(', ')}.',
-      )
-      ..writeln();
-  }
-  // A fact the model cannot read wrong: a model sometimes answers that a new
-  // `name:` inside a `GoRoute(` changes no route.
-  final Map<String, Map<int, String>> calls =
-      routerLines ?? routerLinesOf(files, sources);
-  final List<String> inCalls = <String>[
-    for (final DiffFile file in files)
-      for (final int line in file.addedLines.toList()..sort())
-        if (calls[file.path]?[line] case final String call)
-          '`${file.path}:$line` (`$call`)',
-  ];
-  if (inCalls.isNotEmpty) {
-    buffer
-      ..writeln(
-        'Added lines under `lib/` inside a `GoRouter(`, `GoRoute(`, '
-        '`MaterialApp(` or `CupertinoApp(` call, or a `routes:` list: '
-        '${inCalls.join(', ')}.',
       )
       ..writeln();
   }
@@ -503,47 +481,6 @@ String? importedPath(String file, String uri, Map<String, String> packages) {
 final RegExp _sdkExport = RegExp(
   r'''^\s*export\s+['"]package:flutter/(material|cupertino)\.dart['"]''',
 );
-
-/// The calls that make the routes of an app.
-const Set<String> routerCalls = <String>{
-  'GoRouter',
-  'GoRoute',
-  'MaterialApp',
-  'CupertinoApp',
-};
-
-/// The added lines of the files under `lib/` of [files] that are inside a
-/// call of [routerCalls] or a `routes:` list, by file and line, with the
-/// innermost such call: `GoRoute(` or `routes:`. The calls are read in the
-/// whole new file, in [sources]; a file with no source is left out.
-Map<String, Map<int, String>> routerLinesOf(
-  List<DiffFile> files,
-  Map<String, String> sources,
-) {
-  final Map<String, Map<int, String>> lines = <String, Map<int, String>>{};
-  for (final DiffFile file in files) {
-    final String? source = sources[file.path];
-    if (!inPackage(file.path).startsWith('lib/') ||
-        file.deleted ||
-        source == null) {
-      continue;
-    }
-    final Map<int, List<String>> open = openCalls(source);
-    for (final int line in file.addedLines) {
-      for (final String name in (open[line] ?? const <String>[]).reversed) {
-        if (name == 'routes:') {
-          (lines[file.path] ??= <int, String>{})[line] = name;
-          break;
-        }
-        if (routerCalls.contains(name.split('.').first)) {
-          (lines[file.path] ??= <int, String>{})[line] = '$name(';
-          break;
-        }
-      }
-    }
-  }
-  return lines;
-}
 
 /// The calls and lists open at the start of each line of [source], from the
 /// outermost: the name before each `(`, such as `GoRoute` or

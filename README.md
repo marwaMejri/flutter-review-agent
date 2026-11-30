@@ -32,7 +32,6 @@ belongs in `analysis_options.yaml`, not here.
 | B5 | A nullable `Future`, `Stream` or collection returned | suggestion |
 | T3 | A new case with no test that checks it | suggestion |
 | T4 | An appearance test that reads the wrong widget | issue |
-| T5 | An animated navigation tested only at the end | suggestion |
 
 An **issue** has a real cost: a bug, a leak, slower frames. A
 **suggestion** is an improvement that the author can decide on, such as a
@@ -64,7 +63,6 @@ linked), is in [`rules/`](rules/).
    - the added conditions of a widget when no test of the pull request
      renders a widget;
    - the feature and the layer of each added import;
-   - the added lines inside a router (`GoRouter`, `GoRoute`, `MaterialApp`);
    - the added exports of the SDK Material or Cupertino.
 4. **The agent checks every remark before it is written:**
    - the line is added by the pull request, and the code that the remark
@@ -74,12 +72,11 @@ linked), is in [`rules/`](rules/).
      `build()` of the project calls, never in a callback such as
      `onPressed: () {...}`, P3 only on a method that returns a `Widget`, P5
      only in a list widget, MEM1 never on an object that the file disposes,
-     T5 only when the pull request adds a navigation test, a convention about
-     a package only on an import;
-   - one remark per rule and line, one per pull request for T3 and T5, one
-     per field for MEM2.
-5. **The agent puts some remarks on the right line:** T5 on the
-   `pumpAndSettle()` after the tap, P5 on the list built with the loop.
+     a convention about a package only on an import;
+   - one remark per rule and line, one per pull request for T3, one per
+     field for MEM2.
+5. **The agent puts some remarks on the right line:** P5 on the list built
+   with the loop.
 6. **Some remarks are confirmed by a second answer.** When a test of the
    pull request has an added check, or when the only new behavior is a
    lifecycle method such as `initState()`, T3 is asked a second time, alone.
@@ -154,7 +151,7 @@ for each rule.
 
 ## How it was tested
 
-- **198 unit tests** (`dart test`): one for each check, fact and placement
+- **192 unit tests** (`dart test`): one for each check, fact and placement
   of the agent.
 - **45 test pull requests** in
   [flutter-review-example](https://github.com/marwaMejri/flutter-review-example/pulls),

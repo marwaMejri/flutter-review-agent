@@ -48,7 +48,10 @@ Official guide: [Material and Cupertino as packages](https://docs.flutter.dev/re
   - the pull request moves a package under `dependencies:` to a new major
     version: the first number changes (`18.1.0` to `19.0.0`), or the second
     one when the first is `0` (`0.1.2` to `0.2.0`). The new version may use
-    `material_ui` differently: ask the author to check its changelog.
+    `material_ui` differently: ask the author to check its changelog, and
+    that the page transitions still play. A test that ends with
+    `pumpAndSettle()` cannot see a transition that disappeared: it waits for
+    the end of the animations.
 - **Do not flag when:**
   - the version changes inside the same major version (`18.1.0` to
     `18.2.0`);
@@ -81,7 +84,7 @@ Official guide: [Material and Cupertino as packages](https://docs.flutter.dev/re
   app. And in an app that has not migrated, `flutter pub add go_router` with
   no version installed 18.1.0, which already uses `material_ui`: the page
   transitions disappeared, with no error.
-- **Source:** [Package dependencies, Caret syntax](https://dart.dev/tools/pub/dependencies) (`^0.1.2` is `'>=0.1.2 <0.2.0'`), measured in [Can you migrate to material_ui yet?](https://dev.to/marwamejri/can-you-migrate-to-materialui-yet-1aa1) (`any`) and in [Your packages haven't migrated to material_ui. Can you?](https://github.com/marwaMejri/material_ui_packages_migration) (`go_router`)
+- **Source:** [Package dependencies, Caret syntax](https://dart.dev/tools/pub/dependencies) (`^0.1.2` is `'>=0.1.2 <0.2.0'`), measured in [Can you migrate to material_ui yet?](https://dev.to/marwamejri/can-you-migrate-to-materialui-yet-1aa1) (`any`) and in [Your packages haven't migrated to material_ui. Can you?](https://github.com/marwaMejri/material_ui_packages_migration) (`go_router`), [WidgetTester.pumpAndSettle](https://api.flutter.dev/flutter/flutter_test/WidgetTester/pumpAndSettle.html) ("This essentially waits for all animations to have completed")
 - **Level:** issue
 - **Triggers:** `file:pubspec.yaml`
 

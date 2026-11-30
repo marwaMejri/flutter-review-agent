@@ -96,63 +96,11 @@
             17
           ]
         }
-      ],
-      "allowed": [
-        {
-          "rule": "T5",
-          "file": "test/changelog_test.dart",
-          "lines": [
-            1,
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12,
-            13,
-            14,
-            15,
-            16,
-            17,
-            18
-          ]
-        }
       ]
     },
     {
       "name": "P5-ok",
-      "expected": [],
-      "allowed": [
-        {
-          "rule": "T5",
-          "file": "test/changelog_test.dart",
-          "lines": [
-            1,
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12,
-            13,
-            14,
-            15,
-            16,
-            17,
-            18
-          ]
-        }
-      ]
+      "expected": []
     },
     {
       "name": "P9-flag",
@@ -1107,25 +1055,6 @@
     },
     {
       "name": "T4-ok",
-      "expected": []
-    },
-    {
-      "name": "T5-flag",
-      "expected": [
-        {
-          "rule": "T5",
-          "file": "test/about_test.dart",
-          "lines": [
-            11,
-            13,
-            14,
-            16
-          ]
-        }
-      ]
-    },
-    {
-      "name": "T5-ok",
       "expected": []
     },
     {

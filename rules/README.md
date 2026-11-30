@@ -50,14 +50,8 @@ Every rule has the same parts:
     code runs when the user taps, not in `build()`.
 
   A remark on a `///` comment is first moved to the member below it.
-- **Remark place:** optional. With "the first added test line that
-  contains" and a text, as `pumpAndSettle(` for T5, every remark of the rule
-  is moved to that line; with no such line, the remark is refused. With "right after a" and a second text, as `tap(`
-  for T5, the first such line whose line before contains the second text is
-  taken first: the `pumpAndSettle()` after a tap, not the one after
-  `pumpWidget`. With "the
-  list widget built with the loop or the `.map`, not a widget around it", as
-  for P5, a remark on a `Column`, a `Row`, a list widget or a
+- **Remark place:** optional. With "the list widget built with the loop or
+  the `.map`, not a widget around it", as for P5, a remark on a `Column`, a `Row`, a list widget or a
   `SingleChildScrollView` that holds the list is moved to the innermost list
   widget around the loop or the `.map`. The model does not get this line.
 - **Not on a line of:** optional. The agent refuses a remark of the rule on a
@@ -116,7 +110,6 @@ Every rule has the same parts:
 | B5 | A nullable `Future`, `Stream` or collection returned | dart.md | suggestion |
 | T3 | A new case with no test that checks it | tests.md | suggestion |
 | T4 | An appearance test that reads the wrong widget | tests.md | issue |
-| T5 | An animated navigation tested only at the end | tests.md | suggestion |
 | M1 | An `export` of the SDK Material or Cupertino | ../packs/material_ui_migration.md | issue |
 | M2 | A dependency that can bring in, or keep out, `material_ui` | ../packs/material_ui_migration.md | issue |
 | M3 | A new UI package in a migrated app | ../packs/material_ui_migration.md | suggestion |

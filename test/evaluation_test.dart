@@ -62,10 +62,10 @@ void main() {
         name: 'P5-ok',
         expected: <ExpectedProblem>[],
         allowed: <ExpectedProblem>[
-          ExpectedProblem(rule: 'T5', file: 'lib/a.dart', lines: <int>{10}),
+          ExpectedProblem(rule: 'T3', file: 'lib/a.dart', lines: <int>{10}),
         ],
       ),
-      <Finding>[remark('T5', 10)],
+      <Finding>[remark('T3', 10)],
     );
 
     expect(score.allowed, hasLength(1));
