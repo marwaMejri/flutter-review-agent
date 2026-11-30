@@ -51,8 +51,8 @@ linked), is in [`rules/`](rules/).
 1. **Only the rules that apply are sent.** Each rule has triggers, such as
    `setState` for P2. A rule with no trigger in the added lines is not sent:
    the request is shorter, and there are fewer chances for a false remark.
-   A rule that the code of the agent can decide is never sent: P9 is
-   decided with the Dart analyzer, the same way on every run.
+   A rule that the code of the agent can decide is never sent: P5 and P9
+   are decided with the Dart analyzer, the same way on every run.
 2. **Each rule is a list of yes/no steps**, answered in order. The model gives
    the answer of each step, and the log shows it: a wrong remark shows which
    step to make clearer.
@@ -70,23 +70,21 @@ linked), is in [`rules/`](rules/).
    - the rule allows a remark on that line: B5 only on a return type that
      ends with `>?`, P1 and B2 only in `build()` or in a method that a
      `build()` of the project calls, never in a callback such as
-     `onPressed: () {...}`, P3 only on a method that returns a `Widget`, P5
-     only in a list widget, MEM1 never on an object that the file disposes,
-     a convention about a package only on an import;
+     `onPressed: () {...}`, P3 only on a method that returns a `Widget`,
+     MEM1 never on an object that the file disposes, a convention about a
+     package only on an import;
    - one remark per rule and line, one per pull request for T3, one per
      field for MEM2.
-5. **The agent puts some remarks on the right line:** P5 on the list built
-   with the loop.
-6. **Some remarks are confirmed by a second answer.** When a test of the
+5. **Some remarks are confirmed by a second answer.** When a test of the
    pull request has an added check, or when the only new behavior is a
    lifecycle method such as `initState()`, T3 is asked a second time, alone.
    A remark about a project convention is always asked a second time, with
    the conventions alone. The remark is kept only if both answers flag it;
    the review says so.
-7. **A pull request too large for the provider** is sent again with the
+6. **A pull request too large for the provider** is sent again with the
    changed parts only, then cut between files or between hunks, so that the
    code keeps its context.
-8. **Monorepos:** each path is read in its package (`packages/core/lib/` is
+7. **Monorepos:** each path is read in its package (`packages/core/lib/` is
    the `lib/` of `packages/core`), and every `pubspec.yaml` is reviewed.
 
 ## Use it
@@ -151,7 +149,7 @@ for each rule.
 
 ## How it was tested
 
-- **192 unit tests** (`dart test`): one for each check, fact and placement
+- **229 unit tests** (`dart test`): one for each check, fact and placement
   of the agent.
 - **45 test pull requests** in
   [flutter-review-example](https://github.com/marwaMejri/flutter-review-example/pulls),

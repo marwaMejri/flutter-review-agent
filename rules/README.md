@@ -34,12 +34,6 @@ Every rule has the same parts:
   - "contains" and texts: the line must contain one of them.
   - "a return type that ends with `>?`" (B5): the line must declare a method,
     a function or a getter with such a type, not a field or a parameter.
-  - "a list widget, or a `Column` or `Row` in a file with a
-    `SingleChildScrollView`" (P5): the line must be inside a list widget
-    (`ListView(`, `GridView(`, `Column(`, `Row(`,
-    `SliverChildListDelegate(`, `SingleChildScrollView(`), or open one, and a
-    remark on a `Column` or a `Row` needs a `SingleChildScrollView` in the
-    file.
   - "a method that returns a `Widget`" (P3): the line must declare a method or
     a getter that returns a `Widget`, not a widget class.
   - "in `build()`, or in a method that a `build()` calls" (P1): a remark in
@@ -50,10 +44,6 @@ Every rule has the same parts:
     code runs when the user taps, not in `build()`.
 
   A remark on a `///` comment is first moved to the member below it.
-- **Remark place:** optional. With "the list widget built with the loop or
-  the `.map`, not a widget around it", as for P5, a remark on a `Column`, a `Row`, a list widget or a
-  `SingleChildScrollView` that holds the list is moved to the innermost list
-  widget around the loop or the `.map`. The model does not get this line.
 - **Not on a line of:** optional. The agent refuses a remark of the rule on a
   line that has a remark of one of these rules. MEM1 has `B2`: an object
   created in `build()` is B2, never MEM1. The model does not get this line.
@@ -75,13 +65,15 @@ Every rule has the same parts:
   a behavior, or wiring?). The remark is kept only when the second answer
   flags it too. This costs one more request, only in these cases. The model
   does not get this line.
-- **Checked by:** optional. With "the code of the agent", as for P9, the
+- **Checked by:** optional. With "the code of the agent", as for P5 and P9, the
   rule is never sent to the model: the agent decides it with the Dart
   analyzer, writes its remarks, and its log says why. The rule then has a
   **How the agent checks it** part, in place of **Decide**, and no
   **Triggers**: its check says when it applies, from the code. P9 applies
   when a builder in the code of the app (under `lib/`) holds a line that the
   pull request adds, even when the line of the builder itself is unchanged.
+  P5 applies when a changed file of the app has a list widget that builds
+  every child of a collection known only when the app runs.
 - **Triggers:** the rule is sent to the model only when a line added by the
   pull request contains one of these texts, or, for `file:…`, when the path
   of a changed file in its package starts with it: `file:lib/` matches

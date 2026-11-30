@@ -843,68 +843,6 @@ new file mode 100644
     });
   });
 
-  test('refuses P5 on a Column in a file with no SingleChildScrollView', () async {
-    const String diff = '''
-diff --git a/lib/a.dart b/lib/a.dart
---- a/lib/a.dart
-+++ b/lib/a.dart
-@@ -1,1 +1,2 @@
- Widget a() => Padding(
-+  child: Column(children: items),
-diff --git a/lib/b.dart b/lib/b.dart
---- a/lib/b.dart
-+++ b/lib/b.dart
-@@ -1,1 +1,2 @@
- Widget b() => SingleChildScrollView(
-+  child: Column(children: items),
-''';
-    final ModelClient client = ModelClient(
-      provider: 'test-provider',
-      baseUrl: 'https://example.com/v1/',
-      models: <String>['test-model'],
-      apiKey: 'test-key',
-      httpClient: MockClient((http.Request request) async {
-        return http.Response(
-          jsonEncode(<String, Object>{
-            'choices': <Object>[
-              <String, Object>{
-                'message': <String, String>{
-                  'content':
-                      '{"checks": [], "findings": ['
-                      '{"rule": "P5", "file": "lib/a.dart", "line": 2, '
-                      '"evidence": "child: Column(", "message": "m"}, '
-                      '{"rule": "P5", "file": "lib/b.dart", "line": 2, '
-                      '"evidence": "child: Column(", "message": "m"}]}',
-                },
-              },
-            ],
-          }),
-          200,
-        );
-      }),
-    );
-
-    final ReviewResult result = await review(
-      diff: diff,
-      rules: <Rule>[
-        Rule(
-          id: 'P5',
-          title: 't',
-          text:
-              '## P5. t\n\n- **Remark line:** a list widget, or a `Column` or '
-              '`Row` in a file with a `SingleChildScrollView`',
-        ),
-      ],
-      client: client,
-    );
-
-    expect(result.accepted.single.file, 'lib/b.dart');
-    expect(
-      result.rejected.single.reason,
-      'no SingleChildScrollView in the file',
-    );
-  });
-
   test('refuses P1 in a method that no build() calls', () async {
     const String source = '''
 class _AState extends State<A> {
@@ -1068,6 +1006,60 @@ class _BadgeState extends State<Badge> {
     expect(result.checks.single.rule, 'P9');
     expect(result.checks.single.applies, isTrue);
   });
+
+  test(
+    'decides P5 with its code, with the files that the file imports',
+    () async {
+      const String page = '''
+import 'package:app/data.dart';
+
+class A extends StatelessWidget {
+  Widget build(BuildContext context) => ListView(
+    children: releases.map(Text.new).toList(),
+  );
+}''';
+      int requests = 0;
+      final ModelClient client = ModelClient(
+        provider: 'test-provider',
+        baseUrl: 'https://example.com/v1/',
+        models: <String>['test-model'],
+        apiKey: 'test-key',
+        httpClient: MockClient((http.Request request) async {
+          requests++;
+          return http.Response('{}', 500);
+        }),
+      );
+
+      final ReviewResult result = await review(
+        diff: <String>[
+          'diff --git a/lib/a.dart b/lib/a.dart',
+          'new file mode 100644',
+          '--- /dev/null',
+          '+++ b/lib/a.dart',
+          '@@ -0,0 +1,7 @@',
+          for (final String line in page.split('\n')) '+$line',
+        ].join('\n'),
+        rules: <Rule>[
+          Rule(
+            id: 'P5',
+            title: 't',
+            text: '## P5. t\n\n- **Checked by:** the code of the agent',
+          ),
+        ],
+        client: client,
+        readSource: (String path) => switch (path) {
+          'lib/a.dart' => page,
+          'lib/data.dart' => 'List<String> releases = <String>[];',
+          _ => null,
+        },
+      );
+
+      expect(requests, 0);
+      expect(result.codeRules, <String>['P5']);
+      expect(result.accepted.single.rule, 'P5');
+      expect(result.accepted.single.line, 4);
+    },
+  );
 
   test('refuses MEM1 on an object that the file disposes', () {
     // Pull request #24: MEM1 on a line that uses a disposed controller.

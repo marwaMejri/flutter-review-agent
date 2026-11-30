@@ -225,8 +225,14 @@
 
 - **Check:** `ListView(children: ...)`, `GridView(children: ...)`,
   `GridView.count(children: ...)`, `GridView.extent(children: ...)`,
-  `SliverChildListDelegate(...)`, or a `Column` (or a `Row`) inside a
-  `SingleChildScrollView`, whose children come from data.
+  `SliverGrid.count(children: ...)`, `SliverGrid.extent(children: ...)`,
+  `PageView(children: ...)`, `ReorderableListView(children: ...)`,
+  `SliverList.list(children: ...)`, `SliverGrid.list(children: ...)`,
+  `SliverFixedExtentList.list(children: ...)`,
+  `SliverVariedExtentList.list(children: ...)`,
+  `SliverChildListDelegate(...)`, or a `Column`, a `Row` or a `ListBody`
+  inside a `SingleChildScrollView` or a `SliverToBoxAdapter`, whose
+  children come from data.
 - **Flag when:** the children are built from a collection whose size is
   known only when the app runs: a field, a parameter, an API result, a
   database or a provider. For example `items.map(...)`, or a `for` loop over
@@ -237,25 +243,48 @@
     `.map`;
   - the collection is a literal whose items are written one by one in the
     code (`const [...]`), or the values of an enum;
-  - the loop over the collection was already there before the pull request
-    (shown as unchanged lines), and the pull request only changes an item
-    inside it.
-- **Decide:**
-  1. Is it `ListView(children: ...)`, `GridView(children: ...)`,
-     `GridView.count(children: ...)`, `GridView.extent(children: ...)`,
-     `SliverChildListDelegate(...)`, or a `Column` or `Row` inside a
-     `SingleChildScrollView`? If yes, go to step 2. If no, do not flag. If
-     the added lines have several of them, answer steps 1 to 3 for each
-     one, one after the other.
-  2. Are the children made by a `for` loop or a `.map` over a collection? If
-     yes, go to step 3. If no (the children are written one by one), do not
-     flag.
-  3. Look at the collection that the loop or the `.map` of step 2 goes over,
-     not at another list of the file. Is it a `const` literal with its items
-     written one by one, or the values of an enum? Or was the loop already
-     there before the pull request (unchanged lines)? If yes, do not flag. If
-     no (a field, a parameter, data from an API, a database or a provider, or
-     a list computed from data), flag.
+  - the same list was already there before the pull request, and the pull
+    request only changes an item of it, or its collection.
+- **How the agent checks it:** with the Dart analyzer, and no model.
+  - The list widgets: `ListView`, `GridView`, `GridView.count`,
+    `GridView.extent`, `SliverGrid.count`, `SliverGrid.extent`, `PageView`,
+    `ReorderableListView`, `SliverList.list`, `SliverGrid.list`,
+    `SliverFixedExtentList.list` and `SliverVariedExtentList.list` with
+    `children:`, and `SliverChildListDelegate`; and a `Column`, a `Row` or a
+    `ListBody` whose nearest scroll view is a `SingleChildScrollView`, or a
+    `SliverToBoxAdapter` of a scroll view, that scrolls in its direction
+    (a `ListView` "is vastly more efficient than a SingleChildScrollView
+    containing a ListBody or Column with many children",
+    [SingleChildScrollView](https://api.flutter.dev/flutter/widgets/SingleChildScrollView-class.html);
+    a `SliverList` is "more efficient because they instantiate only those
+    children that are actually visible through the scroll view's viewport",
+    [SliverToBoxAdapter](https://api.flutter.dev/flutter/widgets/SliverToBoxAdapter-class.html)).
+  - Their children are made by a `for`, a `.map`, an `.expand` or a
+    `List.generate` over a collection, written in the list, in a variable
+    of the function, or in a method of the class that returns them.
+  - The collection is data: a field, a parameter, a getter, the result of
+    a method of an object (`ref.watch(...)`, `snapshot.data`), or a list
+    computed with a `for`, a `map`, a `where` or a `split`. It is not data
+    when its size is in the code: a list written item by item, the
+    `values` of an enum, `List.generate(3, ...)`, `take(10)`. A collection
+    declared in another file is read in the files that the file imports;
+    when it cannot be read, such as a static member or a function of a
+    package, the list is not decided: no remark, and the log says why.
+  - The pull request makes the list: the same list was not there before
+    it. A list that was there, even with an item or its collection changed,
+    gets no remark; a `Column` that the pull request puts in a
+    `SingleChildScrollView` does.
+  - No remark on a list with `shrinkWrap: true`: in a `Column` or in
+    another scroll view, it lays out all its children, and a builder does
+    not change that; the fix there is slivers, not a builder. No remark on
+    `Wrap`, `Table` or `TabBarView`: they have no builder. No remark in the
+    tests.
+  - The remark goes on the list widget, and proposes its builder, such as
+    `ListView.builder`, `GridView.builder`, `PageView.builder`,
+    `ReorderableListView.builder`, `SliverList.builder`, a
+    `SliverChildBuilderDelegate`, or a `ListView.builder` in place of the
+    `SingleChildScrollView` (a `SliverList.builder` in place of the
+    `SliverToBoxAdapter`).
 - **Bad:**
 
   ```dart
@@ -280,11 +309,9 @@
   child, even the ones off screen. A builder only builds the visible items.
   The code rarely shows how long the collection will be, so this is a
   suggestion: it matters when most children are off screen.
-- **Source:** [Performance best practices, Be lazy!](https://docs.flutter.dev/perf/best-practices#be-lazy), [Pitfalls](https://docs.flutter.dev/perf/best-practices#pitfalls) ("if most of the children are not visible on screen"), [ListView](https://api.flutter.dev/flutter/widgets/ListView-class.html) (the default constructor "is appropriate for list views with a small number of children"), [GridView](https://api.flutter.dev/flutter/widgets/GridView-class.html) (the `children` of `GridView`, `GridView.count` and `GridView.extent` are a `SliverChildListDelegate`; for many children, use `GridView.builder`) and [SliverChildListDelegate](https://api.flutter.dev/flutter/widgets/SliverChildListDelegate-class.html)
+- **Source:** [Performance best practices, Be lazy!](https://docs.flutter.dev/perf/best-practices#be-lazy), [Pitfalls](https://docs.flutter.dev/perf/best-practices#pitfalls) ("if most of the children are not visible on screen"), [ListView](https://api.flutter.dev/flutter/widgets/ListView-class.html) (the default constructor "is appropriate for list views with a small number of children"), [GridView](https://api.flutter.dev/flutter/widgets/GridView-class.html) (the `children` of `GridView`, `GridView.count` and `GridView.extent` are a `SliverChildListDelegate`; for many children, use `GridView.builder`), [PageView](https://api.flutter.dev/flutter/widgets/PageView/PageView.html) and [ReorderableListView](https://api.flutter.dev/flutter/material/ReorderableListView/ReorderableListView.html) (the same words as `ListView`), [SliverChildListDelegate](https://api.flutter.dev/flutter/widgets/SliverChildListDelegate-class.html) (the delegate of `SliverList.list` and `SliverGrid.list`)
 - **Level:** suggestion
-- **Remark line:** a list widget, or a `Column` or `Row` in a file with a `SingleChildScrollView`
-- **Remark place:** the list widget built with the loop or the `.map`, not a widget around it
-- **Triggers:** `ListView(`, `GridView(`, `GridView.count(`, `GridView.extent(`, `Column(`, `Row(`, `SliverChildListDelegate(`, `SingleChildScrollView(`, `around:ListView(`, `around:GridView`, `around:SliverChildListDelegate(`, `around:SingleChildScrollView(`
+- **Checked by:** the code of the agent
 
 ## P9. A builder that rebuilds a subtree that does not change
 

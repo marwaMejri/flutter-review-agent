@@ -74,22 +74,6 @@ class Rule {
       'when a test of the pull request has an added check, or when its only '
           'new behavior is a lifecycle method';
 
-  /// Whether a remark of the rule on a widget around the list goes to the
-  /// list widget built with the loop or the `.map` (see `listPlace`), from
-  /// `Remark place: the list widget built with the loop or the .map, not a widget around it`.
-  bool get remarkOnListWithLoop =>
-      _field('Remark place') ==
-      'the list widget built with the loop or the `.map`, not a widget '
-          'around it';
-
-  /// Whether a remark of the rule on a `Column` or a `Row` needs a
-  /// `SingleChildScrollView` in its file, from a `Remark line: a list widget,
-  /// or a Column or Row in a file with a SingleChildScrollView` line.
-  bool get remarkInScrollView =>
-      _field('Remark line') ==
-      'a list widget, or a `Column` or `Row` in a file with a '
-          '`SingleChildScrollView`';
-
   /// Whether a remark of the rule must be on an object that its file does
   /// not dispose (see `disposedOnLine`), from a `Remark line: an object that
   /// the file does not dispose` line.

@@ -3,7 +3,9 @@ import 'package:analyzer/dart/ast/ast.dart';
 
 import 'diff.dart';
 import 'findings.dart';
+import 'lists.dart';
 import 'packages.dart';
+import 'syntax.dart';
 
 /// What the code of the agent decides for a rule, with no model: whether
 /// the rule applies to the pull request, its remarks, and why, for the log.
@@ -11,18 +13,20 @@ import 'packages.dart';
 /// rule checked by the code has no triggers.
 typedef CodeDecision = ({bool applies, List<Finding> findings, String reason});
 
+/// A check of the code of the agent: it gets the files of the pull request,
+/// their code after it, and a way to read the other files of the project.
+typedef CodeCheck = CodeDecision Function(
+  List<DiffFile> files,
+  Map<String, String> sources,
+  String? Function(String path) read,
+);
+
 /// The rules that the code of the agent checks, by ID: a rule with a
-/// `Checked by: the code of the agent` line. Each one gets the files of the
-/// pull request and their code after it.
-final Map<
-  String,
-  CodeDecision Function(List<DiffFile> files, Map<String, String> sources)
->
-codeChecks =
-    <
-      String,
-      CodeDecision Function(List<DiffFile> files, Map<String, String> sources)
-    >{'P9': rebuiltSubtrees};
+/// `Checked by: the code of the agent` line.
+final Map<String, CodeCheck> codeChecks = <String, CodeCheck>{
+  'P5': longLists,
+  'P9': rebuiltSubtrees,
+};
 
 const Set<String> _builders = <String>{
   'AnimatedBuilder',
@@ -79,7 +83,7 @@ staticBuilderWidgets(String source) {
     return (widgets: widgets, undecided: undecided, builders: builders);
   }
   int line(int offset) => result.lineInfo.getLocation(offset).lineNumber;
-  for (final AstNode node in _nodes(result.unit)) {
+  for (final AstNode node in allNodes(result.unit)) {
     final (String, ArgumentList)? call = switch (node) {
       MethodInvocation(:final SimpleIdentifier methodName)
           when _builders.contains(methodName.name) =>
@@ -101,7 +105,7 @@ staticBuilderWidgets(String source) {
         widget: widget,
         builder: call.$1,
         builderLine: line(node.offset),
-        childTaken: _argument(call.$2, 'child') != null,
+        childTaken: namedArgument(call.$2, 'child') != null,
         leaf: leaf,
       )),
       (int at, String why) => undecided.add('line $at: $why'),
@@ -116,8 +120,9 @@ staticBuilderWidgets(String source) {
 /// request adds, even when the line of the builder itself is unchanged.
 CodeDecision rebuiltSubtrees(
   List<DiffFile> files,
-  Map<String, String> sources,
-) {
+  Map<String, String> sources, [
+  String? Function(String path)? read,
+]) {
   bool applies = false;
   final List<Finding> findings = <Finding>[];
   final List<String> flagged = <String>[];
@@ -182,28 +187,6 @@ CodeDecision rebuiltSubtrees(
   );
 }
 
-/// Every node under [node], [node] included, in the order of the code.
-List<AstNode> _nodes(AstNode node) {
-  final List<AstNode> nodes = <AstNode>[];
-  void walk(AstNode n) {
-    nodes.add(n);
-    for (final Object child in n.childEntities) {
-      if (child is AstNode) {
-        walk(child);
-      }
-    }
-  }
-
-  walk(node);
-  return nodes;
-}
-
-/// Whether [name] is the name of a type, such as `Text` or `_Badge`.
-bool _isType(String name) {
-  final String bare = name.replaceFirst(RegExp(r'^_+'), '');
-  return bare.isNotEmpty && bare[0].toLowerCase() != bare[0];
-}
-
 /// The name of the widget that [e] builds, such as `Text` for `Text(...)`,
 /// `const Text(...)` or `Image.asset(...)`, or the name of the method for a
 /// call of a method of the class, such as `_buildTitle`. Null for anything
@@ -218,31 +201,16 @@ String? _built(Expression e) {
         return name;
       }
       // `Image.asset(...)`, or `prefix.Text(...)`.
-      if (target is SimpleIdentifier && _isType(target.name)) {
+      if (target is SimpleIdentifier && isTypeName(target.name)) {
         return target.name;
       }
-      if (target is SimpleIdentifier && _isType(name)) {
+      if (target is SimpleIdentifier && isTypeName(name)) {
         return name;
       }
       return null;
     default:
       return null;
   }
-}
-
-ArgumentList? _arguments(Expression e) => switch (e) {
-  InstanceCreationExpression() => e.argumentList,
-  MethodInvocation() => e.argumentList,
-  _ => null,
-};
-
-Expression? _argument(ArgumentList arguments, String name) {
-  for (final Argument argument in arguments.arguments) {
-    if (argument is NamedArgument && argument.name.lexeme == name) {
-      return argument.argumentExpression;
-    }
-  }
-  return null;
 }
 
 /// The objects that a builder listens to, as code: the expression given to
@@ -259,9 +227,9 @@ List<String> _listened(Expression e) {
       (e is MethodInvocation &&
           (e.target == null || e.target is SimpleIdentifier) &&
           _built(e) != null &&
-          _isType(_built(e)!))) {
+          isTypeName(_built(e)!))) {
     return <String>[
-      for (final Argument argument in _arguments(e)!.arguments)
+      for (final Argument argument in argumentsOf(e)!.arguments)
         ..._listened(argument.argumentExpression),
     ];
   }
@@ -310,7 +278,7 @@ class _Builder {
     void Function(int line, String widget, bool leaf) found,
     void Function(int line, String why) undecided,
   ) {
-    final Expression? function = _argument(arguments, 'builder');
+    final Expression? function = namedArgument(arguments, 'builder');
     if (function is! FunctionExpression) {
       if (function != null) {
         undecided(
@@ -325,7 +293,7 @@ class _Builder {
       'listenable',
       'valueListenable',
     ]) {
-      if (_argument(arguments, name) case final Expression e) {
+      if (namedArgument(arguments, name) case final Expression e) {
         listened.addAll(_listened(e));
       }
     }
@@ -346,7 +314,7 @@ class _Builder {
     // The names that [scope] assigns where [changes] says the value can
     // change while the builder lives.
     void assigned(AstNode scope, bool Function(AstNode site) changes) {
-      for (final AstNode n in _nodes(scope)) {
+      for (final AstNode n in allNodes(scope)) {
         final Expression? target = switch (n) {
           AssignmentExpression() => n.leftHandSide,
           PostfixExpression() => n.operand,
@@ -444,7 +412,7 @@ class _Builder {
       bool more = true;
       while (more) {
         more = false;
-        for (final AstNode n in _nodes(body.block)) {
+        for (final AstNode n in allNodes(body.block)) {
           if (n is VariableDeclaration &&
               n.initializer != null &&
               !changing.contains(n.name.lexeme) &&
@@ -454,7 +422,7 @@ class _Builder {
           }
         }
       }
-      for (final AstNode n in _nodes(body.block)) {
+      for (final AstNode n in allNodes(body.block)) {
         if (n is ReturnStatement &&
             n.expression != null &&
             _inBuilder(n, body)) {
@@ -513,7 +481,7 @@ class _Builder {
   /// when it does not, and why when that cannot be known.
   String? _reads(AstNode node, Set<String> seen) {
     String answer = '';
-    for (final AstNode n in _nodes(node)) {
+    for (final AstNode n in allNodes(node)) {
       if ((n is Identifier || n is PropertyAccess || n is MethodInvocation) &&
           _isListened(n.toSource())) {
         return null;
@@ -534,7 +502,7 @@ class _Builder {
       if (changing.contains(n.name) || mutable.contains(n.name)) {
         return null;
       }
-      if (_isType(n.name) || seen.contains(n.name)) {
+      if (isTypeName(n.name) || seen.contains(n.name)) {
         continue;
       }
       final bool called = parent is MethodInvocation && parent.methodName == n;
@@ -613,8 +581,8 @@ class _Builder {
       // can build widgets, as in `itemBuilder: (...) => ...`. A call of a
       // method that builds widgets is not a leaf: its tree is not known here.
       final bool leaf =
-          _isType(widget) &&
-          !_nodes(e).any(
+          isTypeName(widget) &&
+          !allNodes(e).any(
             (AstNode n) =>
                 n is FunctionExpression ||
                 (n is NamedArgument &&
@@ -627,14 +595,14 @@ class _Builder {
     if (reads != null && _undecided.add(reads)) {
       undecided(line(e.offset), '`$widget`: $reads');
     }
-    final ArgumentList? arguments = _arguments(e);
+    final ArgumentList? arguments = argumentsOf(e);
     if (arguments == null) {
       return;
     }
-    if (_argument(arguments, 'child') case final Expression child) {
+    if (namedArgument(arguments, 'child') case final Expression child) {
       _visit(child, line, found, undecided);
     }
-    if (_argument(arguments, 'children') case final ListLiteral children) {
+    if (namedArgument(arguments, 'children') case final ListLiteral children) {
       for (final CollectionElement element in children.elements) {
         _visit(element, line, found, undecided);
       }

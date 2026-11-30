@@ -12,6 +12,7 @@ import 'src/rules.dart';
 
 export 'src/builders.dart';
 export 'src/code_rules.dart';
+export 'src/lists.dart';
 export 'src/changes.dart';
 export 'src/config.dart';
 export 'src/dart_model.dart';
@@ -174,15 +175,18 @@ Future<ReviewResult> review({
   final List<Finding> codeFindings = <Finding>[];
   final List<Rule> byCode = <Rule>[];
   for (final Rule rule in codeRules) {
-    final CodeDecision Function(List<DiffFile>, Map<String, String>)? check =
-        codeChecks[rule.id];
+    final CodeCheck? check = codeChecks[rule.id];
     if (check == null) {
       throw StateError(
         '${rule.id} says "Checked by: the code of the agent", but the agent '
         'has no check for it.',
       );
     }
-    final CodeDecision decision = check(files, sources);
+    final CodeDecision decision = check(
+      files,
+      sources,
+      (String path) => readSource?.call(path),
+    );
     if (!decision.applies) {
       continue;
     }
@@ -335,33 +339,6 @@ Future<ReviewResult> review({
         },
       );
 
-  // A rule with "Remark place: the list widget built with the loop ...", such
-  // as P5, gets its remark on that widget when the model put it on a widget
-  // around it, such as the `Column` that holds the list.
-  for (int i = 0; i < checked.accepted.length; i++) {
-    final Finding finding = checked.accepted[i];
-    final String? source = sources[finding.file];
-    final DiffFile? file = files
-        .where((DiffFile f) => f.path == finding.file)
-        .firstOrNull;
-    if (source == null ||
-        file == null ||
-        !sent.any((Rule r) => r.id == finding.rule && r.remarkOnListWithLoop)) {
-      continue;
-    }
-    final int? line = listPlace(source, finding.line);
-    if (line != null && file.commentableLines.contains(line)) {
-      checked.accepted[i] = Finding(
-        rule: finding.rule,
-        file: finding.file,
-        line: line,
-        message: finding.message,
-        evidence: file.newLineText[line]!.trim(),
-        convention: finding.convention,
-      );
-    }
-  }
-
   final List<RejectedFinding> rejected = <RejectedFinding>[...checked.rejected];
   // The remarks decided by the code of the agent need no check: they are on
   // an added line, by construction.
@@ -465,12 +442,6 @@ Future<ReviewResult> review({
     if (needsBehavior && !behavior) {
       rejected.add(
         RejectedFinding(finding, 'no added line under lib/ shows a behavior'),
-      );
-    } else if (_outsideListWidget(finding, sent, sources)) {
-      rejected.add(RejectedFinding(finding, 'not in a list widget'));
-    } else if (_columnWithNoScrollView(finding, sent, files, sources)) {
-      rejected.add(
-        RejectedFinding(finding, 'no SingleChildScrollView in the file'),
       );
     } else if (_inCallback(finding, sent, sources)) {
       rejected.add(
@@ -712,52 +683,6 @@ Future<ReviewResult> review({
   );
 }
 
-/// Whether [finding] is a remark of a rule like P5 on a line that is in no
-/// list widget (see [inListWidget]), such as a `for` in a `Stack`.
-bool _outsideListWidget(
-  Finding finding,
-  List<Rule> rules,
-  Map<String, String> sources,
-) {
-  final String? source = sources[finding.file];
-  return source != null &&
-      rules.any(
-        (Rule rule) => rule.id == finding.rule && rule.remarkInScrollView,
-      ) &&
-      !inListWidget(source, finding.line);
-}
-
-/// Whether [finding] is a remark of a rule like P5 on a `Column` or a `Row`,
-/// in a file that has no `SingleChildScrollView`: such a `Column` is not a
-/// scrolling list, so the rule does not apply to it.
-bool _columnWithNoScrollView(
-  Finding finding,
-  List<Rule> rules,
-  List<DiffFile> files,
-  Map<String, String> sources,
-) {
-  if (!rules.any(
-    (Rule rule) => rule.id == finding.rule && rule.remarkInScrollView,
-  )) {
-    return false;
-  }
-  final DiffFile? file = files
-      .where((DiffFile f) => f.path == finding.file)
-      .firstOrNull;
-  if (file == null) {
-    return false;
-  }
-  final String code = file.newLineText[finding.line] ?? '';
-  if (!RegExp(r'\b(Column|Row)\s*\(').hasMatch(code) ||
-      RegExp(r'\b(ListView|GridView|SliverChildListDelegate)\b')
-          .hasMatch(code)) {
-    return false;
-  }
-  final String fileCode =
-      sources[file.path] ?? file.newLineText.values.join('\n');
-  return !fileCode.contains('SingleChildScrollView');
-}
-
 /// The field that [code] declares with the type `BuildContext`, or that it
 /// assigns `context` to: `_saved` in `BuildContext? _saved;` and in
 /// `_saved = context;`, `pageContext` in `..pageContext = context`. Null for
@@ -927,8 +852,8 @@ int _lineCount(List<DiffFile> files) =>
 /// Cuts [files] in two parts with about the same number of diff lines,
 /// where the code keeps its context: between two files, or, for one file,
 /// between two hunks. A hunk is cut in the middle only when it is the whole
-/// diff. A model that sees half of a hunk can miss what the other half holds,
-/// such as the `SingleChildScrollView` around a list (P5).
+/// diff. A model that sees half of a hunk can miss what the other half
+/// holds, such as the `build()` around a line (P1).
 (List<DiffFile>, List<DiffFile>) _halves(List<DiffFile> files) {
   final int total = _lineCount(files);
   if (files.length > 1) {

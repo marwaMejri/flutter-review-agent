@@ -36,24 +36,10 @@ void main() {
   });
 
   test('reads the triggers and leaves them out of the text', () {
-    final Rule rule = parseRules(
-      File('rules/performance.md').readAsStringSync(),
-    ).firstWhere((Rule r) => r.id == 'P5');
+    final Rule rule = parseRules(File('rules/dart.md').readAsStringSync())
+        .firstWhere((Rule r) => r.id == 'B5');
 
-    expect(rule.triggers, <String>[
-      'ListView(',
-      'GridView(',
-      'GridView.count(',
-      'GridView.extent(',
-      'Column(',
-      'Row(',
-      'SliverChildListDelegate(',
-      'SingleChildScrollView(',
-      'around:ListView(',
-      'around:GridView',
-      'around:SliverChildListDelegate(',
-      'around:SingleChildScrollView(',
-    ]);
+    expect(rule.triggers, <String>['?>', '>?']);
     expect(rule.text, isNot(contains('Triggers')));
   });
 
@@ -257,7 +243,7 @@ diff --git a/lib/app/router.dart b/lib/app/router.dart
     expect(
       parseRules(File('rules/performance.md').readAsStringSync())
           .firstWhere((Rule r) => r.id == 'P5')
-          .remarkInScrollView,
+          .checkedByCode,
       isTrue,
     );
     expect(p9.remarkLine, isEmpty);
@@ -281,10 +267,6 @@ diff --git a/lib/app/router.dart b/lib/app/router.dart
           .remarkOnUndisposed,
       isTrue,
     );
-    final Rule p5 = parseRules(File('rules/performance.md').readAsStringSync())
-        .firstWhere((Rule r) => r.id == 'P5');
-    expect(p5.remarkOnListWithLoop, isTrue);
-    expect(p9.remarkOnListWithLoop, isFalse);
   });
 
   test('reads the rules that win on the same line', () {
