@@ -2451,3 +2451,14 @@ call in the prompt, and the "Remark place" on the first added
 `pumpAndSettle(` after a `tap(`. The eval cases `T5-flag` and `T5-ok` are
 removed. #14 now expects no remark. The results of v1 above are kept as
 they were measured.
+
+Check after the removal, `gemini-3.5-flash-lite`, on the 15 pull requests
+where T5 was sent before (agent `7de6fa9`):
+
+| Pull requests | Result |
+|---|---|
+| The 8 test pull requests (#13, #14, #19, #24, #25, #30, #45, `named-routes-tested`) | as expected: T4 on #13, none on #14 (no T5 any more), #19, #24 and `named-routes-tested`, B2 on #25, 3 CONVENTION and T3 on #30, P9 on #45 |
+| bloc #4566 | T3, as in v1 (line 41, v1 line 4) |
+| immich #32784 | T3 on the passkey rename; missed in v1, judged debatable |
+| lichess #3949, localsend `5006233` and `c833d50`, samples `5f4c7956` | no remark, as in v1 |
+| localsend `28624cc` | **2 false P2** (lines 161 and 164): step 1 answered "the state returns an AlertDialog", while P2 asks for a `Scaffold`, or a `Column` or a `ListView` with several sections. No P2 in v1. Not a part of the prompt that T5 changed: the model reads step 1 wrong. P2 is one of the rules to be decided by the code. |
