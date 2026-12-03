@@ -2462,3 +2462,66 @@ where T5 was sent before (agent `7de6fa9`):
 | immich #32784 | T3 on the passkey rename; missed in v1, judged debatable |
 | lichess #3949, localsend `5006233` and `c833d50`, samples `5f4c7956` | no remark, as in v1 |
 | localsend `28624cc` | **2 false P2** (lines 161 and 164): step 1 answered "the state returns an AlertDialog", while P2 asks for a `Scaffold`, or a `Column` or a `ListView` with several sections. No P2 in v1. Not a part of the prompt that T5 changed: the model reads step 1 wrong. P2 is one of the rules to be decided by the code. |
+
+## v1.1, step 3: P5 decided by the code of the agent
+
+P5 is no longer sent to the model. The agent decides it with the Dart
+analyzer (`lib/src/lists.dart`), and the review says "P5 by the code of the
+agent". How it decides is written in the rule, under **How the agent checks
+it**. In v1, the model decided P5, helped by regular expressions that moved
+or refused its remarks, and the log shows it unstable: P5 found on #5 in 3
+runs out of 4, missed by `gpt-oss-120b` on #5, a false P5 on the items of a
+`PopupMenuButton` (FluffyChat #3902).
+
+What changed from v1:
+
+- A remark only on a list that the pull request makes: the agent compares
+  with the code before the pull request. A list that was there, with an
+  item or its collection changed, gets no remark.
+- A collection declared in another file is read in the files that the
+  file imports. When it cannot be read (a static member, a function of a
+  package), the list is not decided, and the log says why.
+- The list widgets are the ones whose documentation says that the
+  constructor with `children` does work for every child: `ListView`,
+  `GridView` (and `.count`, `.extent`), `PageView`, `ReorderableListView`,
+  `SliverGrid.count` and `.extent`, the `.list` constructors of the slivers,
+  `SliverChildListDelegate`; and a `Column`, a `Row` or a `ListBody` in a
+  `SingleChildScrollView` or a `SliverToBoxAdapter` that scrolls in its
+  direction. No remark with `shrinkWrap: true` (a builder does not help
+  there), on `Wrap`, `Table` or `TabBarView` (no builder), or in the tests.
+
+Measured with no model:
+
+| Set | Remarks expected | Result |
+|---|---|---|
+| 34 synthetic cases and 4 diff cases (`test/lists_test.dart`), written before the code | a remark on the lines marked, none elsewhere | as expected, including a popup menu, a `Wrap`, a dropdown, a `const` list, the values of an enum, `take(10)`, `shrinkWrap`, a builder changed to `children` |
+| The 4 P5 cases and X-big of `eval/cases` | P5-flag line 13, P5-flag-map line 11, X-big line 11, none on P5-ok and P5-ok-enum | as expected |
+| The 46 test pull requests | #5 line 54, #36 line 25, none elsewhere | as expected |
+| The 50 real pull requests | none known | 1 new remark: localsend `c833d50`, `favorite_dialog.dart` line 87, a `Column` of favorites that the pull request puts in a `SingleChildScrollView`; no remark in v1. No P5 on FluffyChat #3902 |
+| 521 merged pull requests mined since 2025 (samples, localsend, bloc, thunder, fluffychat, lichess), that change a file with a builder or a list widget | not known before the run | 14 remarks on 13 pull requests, each one read in the code: 10 right (fluffychat poll options and trust dialog, localsend device channels, lichess contacts, team players, federations, round teams, practice x2, study categories), 4 debatable (lichess context menu x2 and action sheet, localsend favorites dialog: lists that are often short) |
+
+Whole review on #5 and #36 with `gemini-3.5-flash`, run as the action runs
+it (`--project` on a checkout of the branch): #5 P5 line 54 by the code and
+T3 by the model, #36 P5 line 25 by the code: as expected.
+
+Time: 4 ms for a pull request (median), 276 ms at most, with the warm-up of
+the analyzer.
+
+Errors found by these runs, and fixed before the numbers above:
+
+- An item changed in a loop that was there before got a remark. Fix: the
+  agent compares with the code before the pull request, by widget and
+  collection, or by widget and member when the collection is renamed.
+- A collection declared in another file (`releases`) was not found. Fix:
+  the imported files are read.
+- A list computed from data (`where`, `map`, `split`) was taken as written
+  in the code, and `ColorSeed.values.length` as data. Fix: a computed list
+  is data; `length`, `entries`, `keys`, `values` keep the size of their
+  collection; the values of an enum are known.
+- The parameters of a constructor in the header of a class, conditional
+  children, `List<Widget>.from(...)`: not read. Fixed.
+- First version of the rule: `PageView`, `ReorderableListView` and the
+  `.list` constructors of the slivers were left out, with a reason that
+  their documentation contradicts. Fix: added, with their builder; no new
+  remark on the pull requests above (their children are written one by
+  one).
