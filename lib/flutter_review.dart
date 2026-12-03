@@ -9,9 +9,11 @@ import 'src/model_client.dart';
 import 'src/packages.dart';
 import 'src/prompt.dart';
 import 'src/rules.dart';
+import 'src/type_lookup.dart';
 
 export 'src/builders.dart';
 export 'src/code_rules.dart';
+export 'src/disposal.dart';
 export 'src/lists.dart';
 export 'src/changes.dart';
 export 'src/config.dart';
@@ -24,6 +26,7 @@ export 'src/model_client.dart';
 export 'src/packages.dart';
 export 'src/prompt.dart';
 export 'src/rules.dart';
+export 'src/type_lookup.dart';
 
 /// The result of one review.
 class ReviewResult {
@@ -88,6 +91,9 @@ bool isReviewed(String path) =>
 /// `lib/main.dart`. [projectFiles] lists the Dart files of the project under
 /// the `lib/` of each package: P1 looks for the `build()` methods that call a
 /// method, and the agent reads the name of each package in its pubspec.
+/// [typeSources] says where the code of the types of Flutter, of the Dart
+/// SDK and of the packages is read (MEM1); with none, only the types of the
+/// project and of the Dart SDK that runs the agent are read.
 Future<ReviewResult> review({
   required String diff,
   required List<Rule> rules,
@@ -95,6 +101,7 @@ Future<ReviewResult> review({
   String? conventions,
   String? Function(String path)? readSource,
   List<String> Function()? projectFiles,
+  TypeSources? typeSources,
 }) async {
   final List<DiffFile> files = parseDiff(diff)
       .where((DiffFile file) => isReviewed(file.path))
@@ -171,22 +178,48 @@ Future<ReviewResult> review({
     deletedFiles: deleted,
   );
 
-  final List<RuleCheck> codeAnswers = <RuleCheck>[];
-  final List<Finding> codeFindings = <Finding>[];
-  final List<Rule> byCode = <Rule>[];
+  final TypeIndex types = TypeIndex(
+    read: (String path) => readSource?.call(path),
+    packages: packages,
+    sources: typeSources ?? TypeSources(pubCaches: const <String>[]),
+  );
   for (final Rule rule in codeRules) {
-    final CodeCheck? check = codeChecks[rule.id];
-    if (check == null) {
+    if (!codeChecks.containsKey(rule.id)) {
       throw StateError(
         '${rule.id} says "Checked by: the code of the agent", but the agent '
         'has no check for it.',
       );
     }
-    final CodeDecision decision = check(
-      files,
-      sources,
-      (String path) => readSource?.call(path),
-    );
+  }
+  final CodeInput input = (
+    files: files,
+    deleted: deleted,
+    sources: sources,
+    read: (String path) => readSource?.call(path),
+    types: types,
+  );
+  Map<Rule, CodeAnswer> decide() => <Rule, CodeAnswer>{
+    for (final Rule rule in codeRules) rule: codeChecks[rule.id]!(input),
+  };
+  // A type of a package that no cache holds is downloaded, then the checks
+  // run again: a package can lead to another one.
+  Map<Rule, CodeAnswer> decisions = decide();
+  for (int round = 0; round < 3 && await types.fetchMissing(); round++) {
+    decisions = decide();
+  }
+
+  final List<RuleCheck> codeAnswers = <RuleCheck>[];
+  final List<Finding> codeFindings = <Finding>[];
+  final List<Rule> byCode = <Rule>[];
+  // The lines, by rule and by file, that the code cannot decide: the model
+  // gets these rules, and its remarks are kept on these lines only.
+  final Map<String, Map<String, Set<int>>> undecided =
+      <String, Map<String, Set<int>>>{};
+  for (final MapEntry<Rule, CodeAnswer>(
+        key: Rule rule,
+        value: CodeAnswer decision,
+      )
+      in decisions.entries) {
     if (!decision.applies) {
       continue;
     }
@@ -199,6 +232,10 @@ Future<ReviewResult> review({
         reason: decision.reason,
       ),
     );
+    if (decision.undecided.isNotEmpty) {
+      undecided[rule.id] = decision.undecided;
+      sent.add(rule);
+    }
   }
   if (sent.isEmpty && byCode.isEmpty && !hasConventions) {
     return ReviewResult(
@@ -340,9 +377,23 @@ Future<ReviewResult> review({
       );
 
   final List<RejectedFinding> rejected = <RejectedFinding>[...checked.rejected];
+  // A rule that the code checks gets remarks from the model only on the
+  // lines that the code could not decide.
+  final List<Finding> fromModel = <Finding>[];
+  for (final Finding finding in checked.accepted) {
+    final Map<String, Set<int>>? open = undecided[finding.rule];
+    final bool byCodeRule = codeRules.any((Rule r) => r.id == finding.rule);
+    if (byCodeRule && !(open?[finding.file]?.contains(finding.line) ?? false)) {
+      rejected.add(
+        RejectedFinding(finding, 'decided by the code of the agent'),
+      );
+    } else {
+      fromModel.add(finding);
+    }
+  }
   // The remarks decided by the code of the agent need no check: they are on
-  // an added line, by construction.
-  final List<Finding> placed = <Finding>[...checked.accepted, ...codeFindings];
+  // a line of the diff, by construction.
+  final List<Finding> placed = <Finding>[...fromModel, ...codeFindings];
 
   // A rule marked "one per pull request" keeps its first remark only, and a
   // rule marked "one per field" its first remark for each field. Two remarks

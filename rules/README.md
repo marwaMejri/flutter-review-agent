@@ -73,7 +73,12 @@ Every rule has the same parts:
   when a builder in the code of the app (under `lib/`) holds a line that the
   pull request adds, even when the line of the builder itself is unchanged.
   P5 applies when a changed file of the app has a list widget that builds
-  every child of a collection known only when the app runs.
+  every child of a collection known only when the app runs. MEM1 applies
+  when a class of a changed file of the app creates an object with a
+  `dispose()` (or a `Timer.periodic`). A rule like MEM1, whose check can
+  leave a case undecided (a type it cannot read), also keeps its
+  **Decide**: the model gets the rule for these cases only, and its remarks
+  are kept on their lines only.
 - **Triggers:** the rule is sent to the model only when a line added by the
   pull request contains one of these texts, or, for `file:…`, when the path
   of a changed file in its package starts with it: `file:lib/` matches

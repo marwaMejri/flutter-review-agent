@@ -2,10 +2,12 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 
 import 'diff.dart';
+import 'disposal.dart';
 import 'findings.dart';
 import 'lists.dart';
 import 'packages.dart';
 import 'syntax.dart';
+import 'type_lookup.dart';
 
 /// What the code of the agent decides for a rule, with no model: whether
 /// the rule applies to the pull request, its remarks, and why, for the log.
@@ -13,19 +15,48 @@ import 'syntax.dart';
 /// rule checked by the code has no triggers.
 typedef CodeDecision = ({bool applies, List<Finding> findings, String reason});
 
-/// A check of the code of the agent: it gets the files of the pull request,
-/// their code after it, and a way to read the other files of the project.
-typedef CodeCheck = CodeDecision Function(
+/// What a check of the code of the agent gets: the files of the pull
+/// request and the files it deletes, their code after it, a way to read the
+/// other files of the project, and the types of the project.
+typedef CodeInput = ({
   List<DiffFile> files,
+  List<DiffFile> deleted,
   Map<String, String> sources,
   String? Function(String path) read,
+  TypeIndex types,
+});
+
+/// What a check of the code of the agent answers: a [CodeDecision], and the
+/// lines, by file, of what the code cannot decide, such as an object whose
+/// type it cannot read. The model gets the rule for these lines only.
+typedef CodeAnswer = ({
+  bool applies,
+  List<Finding> findings,
+  String reason,
+  Map<String, Set<int>> undecided,
+});
+
+/// A check of the code of the agent.
+typedef CodeCheck = CodeAnswer Function(CodeInput input);
+
+CodeAnswer _decided(CodeDecision decision) => (
+  applies: decision.applies,
+  findings: decision.findings,
+  reason: decision.reason,
+  undecided: const <String, Set<int>>{},
 );
 
 /// The rules that the code of the agent checks, by ID: a rule with a
 /// `Checked by: the code of the agent` line.
 final Map<String, CodeCheck> codeChecks = <String, CodeCheck>{
-  'P5': longLists,
-  'P9': rebuiltSubtrees,
+  'P5': (CodeInput i) => _decided(longLists(i.files, i.sources, i.read)),
+  'P9': (CodeInput i) => _decided(rebuiltSubtrees(i.files, i.sources, i.read)),
+  'MEM1': (CodeInput i) => undisposedObjects(
+    files: i.files,
+    deleted: i.deleted,
+    sources: i.sources,
+    types: i.types,
+  ),
 };
 
 const Set<String> _builders = <String>{

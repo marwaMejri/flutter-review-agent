@@ -58,7 +58,9 @@ These rules target leaks.
 - **Flag when:**
   - the object is created by this class, and the class has no `dispose()`
     call for it: no `dispose()` override, or an override that forgets this
-    field;
+    field, or a class that disposes its other objects and forgets this one;
+  - the class is a `StatelessWidget`: it has no `dispose()`, and the object
+    is created again each time the widget is;
   - a `Timer.periodic` is started and never cancelled in `dispose()`: its
     callback keeps the `State` alive.
 - **Do not flag when:**
@@ -69,7 +71,16 @@ These rules target leaks.
     turned on (they are not in the recommended lint sets);
   - a library creates and disposes it, for example `useAnimationController`
     from `flutter_hooks`, or `ChangeNotifierProvider(create: ...)` from
-    `provider`.
+    `provider`;
+  - the object is built on an object that the class disposes, such as a
+    `CurvedAnimation` on its `AnimationController`: "Disposing the parent
+    animation (typically the AnimationController) will also clean up this
+    object" (CurvedAnimation);
+  - it is a `static` field or a top-level variable: it lives as long as the
+    app;
+  - the object was already left undisposed before the pull request, in any
+    file: the pull request did not make it (code moved to another file, a
+    field renamed).
 - **Decide:**
   1. Does a class create, in a field or in `initState`, an object that has a
      `dispose()` method, or start a `Timer.periodic`? An object created in
@@ -84,6 +95,33 @@ These rules target leaks.
      `_controller.dispose();`) or cancels this timer. If there is none, flag,
      also when the class has no `dispose()` method at all. If there is one, do
      not flag.
+- **How the agent checks it:** with the Dart analyzer. The model gets
+  the rule only for an object whose type the code cannot read, and its
+  remarks are kept on the line of that object only.
+  - The objects: a field that the class creates (`final _c =
+    TextEditingController();`), a field that a method other than `build()`
+    assigns, and a `Timer.periodic` that is not kept. An object given from
+    outside (`widget.controller`, a parameter) or made by a function (a hook
+    such as `useAnimationController()`) is not created by the class.
+  - The type: the agent reads the code of the class, then of its parents
+    (`extends`, `with`, `implements`), from the imports of the file: in the
+    project, in the Flutter SDK, in the Dart SDK, and in the packages of
+    pub.dev at the version of the `pubspec.lock`, downloaded when no cache
+    holds them. A type with a `dispose()` method needs it; a
+    `Timer.periodic` needs `cancel()`. Nothing is listed by hand: a new type
+    of Flutter or of a package is read like the others.
+  - Released: `x.dispose()`, `x?.dispose()`, `x..dispose()`, `x.dispose`
+    given as a function (`ref.onDispose(x.dispose)`), and a `for` or a
+    `forEach` over a list that holds `x`, in any method of the class.
+  - Not decided, and sent to the model: a type that cannot be read (a git
+    package, a private server, a project with no `pubspec.lock`), and an
+    object given to a function in `dispose()` (`disposeAll([x])`).
+  - A class with no `dispose()` that disposes none of its objects, and is
+    not a `StatelessWidget`, gets no remark: its objects may live as long as
+    the app.
+  - The remark goes on the line that creates the object, or, when the diff
+    does not show it (a `dispose()` call removed by the pull request), on a
+    line of `dispose()` that it shows.
 - **Bad:**
 
   ```dart
@@ -113,11 +151,11 @@ These rules target leaks.
 
 - **Why:** an object that is not disposed keeps its listeners and resources.
   Repeated on every visit to the screen, this is a leak.
-- **Source:** [DevTools, Memory view](https://docs.flutter.dev/tools/devtools/memory) ("To avoid memory leaks, invoke `dispose` when the object isn't needed anymore"), [StatefulWidget, Performance considerations](https://api.flutter.dev/flutter/widgets/StatefulWidget-class.html#performance-considerations), [flutter_hooks](https://pub.dev/packages/flutter_hooks) and [provider](https://pub.dev/packages/provider)
+- **Source:** [DevTools, Memory view](https://docs.flutter.dev/tools/devtools/memory) ("To avoid memory leaks, invoke `dispose` when the object isn't needed anymore"), [TextEditingController](https://api.flutter.dev/flutter/widgets/TextEditingController-class.html) ("Remember to dispose of the TextEditingController when it is no longer needed"), [CurvedAnimation](https://api.flutter.dev/flutter/animation/CurvedAnimation-class.html), [StatefulWidget, Performance considerations](https://api.flutter.dev/flutter/widgets/StatefulWidget-class.html#performance-considerations), [flutter_hooks](https://pub.dev/packages/flutter_hooks) and [provider](https://pub.dev/packages/provider)
 - **Level:** issue
 - **Remark line:** an object that the file does not dispose
 - **Not on a line of:** B2
-- **Triggers:** `Controller`, `FocusNode`, `FocusScopeNode`, `ValueNotifier`, `ChangeNotifier`, `dispose`, `Timer.periodic`
+- **Checked by:** the code of the agent
 
 ## MEM2. A `BuildContext` stored in a field
 

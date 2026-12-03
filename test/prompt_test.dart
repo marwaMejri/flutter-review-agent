@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_review/flutter_review.dart';
 import 'package:test/test.dart';
 
@@ -535,6 +537,17 @@ deleted file mode 100644
     expect(ruleForModel(text), isNot(contains('Level')));
     expect(ruleForModel(text), isNot(contains('Remarks')));
     expect(ruleForModel(text), isNot(contains('Remark line')));
+    // A rule that the code checks keeps its Decide for the cases that the
+    // code leaves to the model, and not how the code checks it.
+    final String mem1 = ruleForModel(
+      parseRules(File('rules/memory.md').readAsStringSync())
+          .firstWhere((Rule r) => r.id == 'MEM1')
+          .text,
+    );
+    expect(mem1, contains('- **Decide:**'));
+    expect(mem1, isNot(contains('How the agent checks it')));
+    expect(mem1, isNot(contains('reads the code of the class')));
+    expect(mem1, isNot(contains('Checked by')));
     expect(ruleForModel(text), isNot(contains('Not on a line of')));
     expect(ruleForModel(text), isNot(contains('Flag when')));
     expect(ruleForModel(text), isNot(contains('Check')));

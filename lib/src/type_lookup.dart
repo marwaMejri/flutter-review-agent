@@ -1,0 +1,757 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:http/http.dart' as http;
+
+import 'packages.dart';
+
+/// Where the agent reads the code of the types that the project uses: the
+/// Flutter framework, the Dart SDK, and the packages of pub.dev. None is
+/// required: a type that cannot be read is not decided.
+class TypeSources {
+  TypeSources({
+    this.flutterRoot,
+    String? dartSdk,
+    List<String>? pubCaches,
+    this.downloads,
+    http.Client? client,
+  }) : dartSdk = dartSdk ?? _dartSdkOfThisProcess(),
+       pubCaches = pubCaches ?? _defaultPubCaches(),
+       _client = client; // ignore: prefer_initializing_formals
+
+  /// A Flutter SDK, or a checkout of the flutter repository: the folder that
+  /// holds `packages/flutter/lib`.
+  final String? flutterRoot;
+
+  /// The Dart SDK: the folder that holds `lib/libraries.json`.
+  final String? dartSdk;
+
+  /// The `hosted/pub.dev` folders of pub caches, read first.
+  final List<String> pubCaches;
+
+  /// The folder where a package that no cache holds is downloaded from
+  /// pub.dev. Null: nothing is downloaded.
+  final String? downloads;
+
+  final http.Client? _client;
+
+  /// The sources of this machine: the Flutter SDK of `FLUTTER_ROOT` or of
+  /// the `flutter` command, the Dart SDK that runs the agent, and the pub
+  /// cache.
+  factory TypeSources.ofThisMachine({String? flutterRoot, String? downloads}) =>
+      TypeSources(
+        flutterRoot: flutterRoot ?? _flutterOfThisMachine(),
+        downloads: downloads,
+      );
+
+  static String? _dartSdkOfThisProcess() {
+    final File dart = File(Platform.resolvedExecutable);
+    final String sdk = dart.parent.parent.path;
+    return File('$sdk/lib/libraries.json').existsSync() ? sdk : null;
+  }
+
+  static List<String> _defaultPubCaches() {
+    final Map<String, String> env = Platform.environment;
+    final String? cache =
+        env['PUB_CACHE'] ??
+        (Platform.isWindows
+            ? (env['LOCALAPPDATA'] == null
+                  ? null
+                  : '${env['LOCALAPPDATA']}\\Pub\\Cache')
+            : (env['HOME'] == null ? null : '${env['HOME']}/.pub-cache'));
+    return <String>[if (cache != null) '$cache/hosted/pub.dev'];
+  }
+
+  static String? _flutterOfThisMachine() {
+    final String? root = Platform.environment['FLUTTER_ROOT'];
+    if (root != null && Directory('$root/packages/flutter/lib').existsSync()) {
+      return root;
+    }
+    final String separator = Platform.isWindows ? ';' : ':';
+    for (final String dir in (Platform.environment['PATH'] ?? '').split(
+      separator,
+    )) {
+      for (final String name in <String>['flutter', 'flutter.bat']) {
+        if (File('$dir/$name').existsSync()) {
+          final String root = Directory(dir).parent.path;
+          if (Directory('$root/packages/flutter/lib').existsSync()) {
+            return root;
+          }
+        }
+      }
+    }
+    return null;
+  }
+}
+
+/// A class as the code declares it: the file that declares it, its name and
+/// the names of its parents (`extends`, `with`, `implements`, `on`), and the
+/// instance methods that they declare. [unknown] says why a part of the
+/// chain was not read; then [methods] may miss some.
+typedef ClassInfo = ({
+  String? location,
+  List<String> chain,
+  Set<String> methods,
+  String? unknown,
+});
+
+/// A declaration and the location of its file.
+typedef _Declaration = (String location, CompilationUnitMember declaration);
+
+/// The types of a project, read in their code: the file that declares a
+/// class, found by following the imports, the exports and the parts, then
+/// its parents. Nothing is resolved by a compiler: the code is only parsed,
+/// so the lookup needs no `pub get` and no build.
+///
+/// A location is `project:<path>` for a file of the project, read with
+/// [read], or the path of a file of an SDK or of a package.
+class TypeIndex {
+  TypeIndex({
+    required this.read,
+    required this.packages,
+    required this.sources,
+  });
+
+  /// Reads a file of the project by its path, such as `lib/main.dart`.
+  final String? Function(String path) read;
+
+  /// The packages of the project by their name: the folder of each one, such
+  /// as `` or `packages/core/` (see packageRoot).
+  final Map<String, String> packages;
+
+  final TypeSources sources;
+
+  /// The packages of pub.dev that a lookup needed and that no cache holds,
+  /// by `name-version`. [fetchMissing] downloads them.
+  final Set<String> missing = <String>{};
+
+  final Map<String, CompilationUnit?> _units = <String, CompilationUnit?>{};
+  final Map<String, ClassInfo> _infos = <String, ClassInfo>{};
+  final Map<String, Map<String, _Locked>> _locks =
+      <String, Map<String, _Locked>>{};
+  Map<String, String>? _sdkLibraries;
+
+  /// Uses [source] as the code of the file at [location], such as the
+  /// version of a file before the pull request.
+  void setSource(String location, String source) {
+    _units[location] = parseString(
+      content: source,
+      throwIfDiagnostics: false,
+    ).unit;
+    _forget(location);
+  }
+
+  /// Forgets the code of the file at [location] given to [setSource].
+  void removeSource(String location) {
+    _units.remove(location);
+    _forget(location);
+  }
+
+  /// Forgets what was read of the classes of the file at [location].
+  void _forget(String location) => _infos.removeWhere(
+    (String key, ClassInfo _) => key.startsWith('$location#'),
+  );
+
+  CompilationUnit? _unit(String location) => _units.putIfAbsent(location, () {
+    final String? code = location.startsWith('project:')
+        ? read(location.substring('project:'.length))
+        : (File(location).existsSync()
+              ? File(location).readAsStringSync()
+              : null);
+    return code == null
+        ? null
+        : parseString(content: code, throwIfDiagnostics: false).unit;
+  });
+
+  /// The location of the file that [uri] names, from the file at [from].
+  /// Null when it cannot be read; a package of pub.dev that no cache holds
+  /// is added to [missing].
+  String? _resolve(String uri, String from) {
+    if (uri.startsWith('dart:')) {
+      final String name = uri.substring('dart:'.length);
+      if (name == 'ui') {
+        final String? root = sources.flutterRoot;
+        if (root == null) {
+          return null;
+        }
+        for (final String ui in <String>[
+          '$root/bin/cache/pkg/sky_engine/lib/ui/ui.dart',
+          '$root/engine/src/flutter/lib/ui/ui.dart',
+        ]) {
+          if (File(ui).existsSync()) {
+            return ui;
+          }
+        }
+        return null;
+      }
+      final String? library = _sdkLibrariesMap()[name];
+      return library == null ? null : '${sources.dartSdk}/lib/$library';
+    }
+    if (uri.startsWith('package:')) {
+      final int slash = uri.indexOf('/');
+      if (slash < 0) {
+        return null;
+      }
+      final String name = uri.substring('package:'.length, slash);
+      final String rest = uri.substring(slash + 1);
+      final String? lib = _packageLib(name, from);
+      return lib == null ? null : '$lib/$rest';
+    }
+    if (uri.contains(':')) {
+      return null;
+    }
+    return _join(_folder(from), uri);
+  }
+
+  /// The `lib` folder of the package [name], seen from the file at [from].
+  String? _packageLib(String name, String from) {
+    // A package of the project, such as a package of a monorepo.
+    if (packages[name] case final String root) {
+      return 'project:${root}lib';
+    }
+    final String? flutter = sources.flutterRoot;
+    final _Locked? locked = _lockOf(from)[name];
+    if (locked == null || locked.source == 'sdk') {
+      if (flutter == null) {
+        return null;
+      }
+      final String lib = name == 'sky_engine'
+          ? '$flutter/bin/cache/pkg/sky_engine/lib'
+          : '$flutter/packages/$name/lib';
+      if (Directory(lib).existsSync()) {
+        return lib;
+      }
+      // A package that Flutter itself depends on, missing from the lock of
+      // a project made with an older Flutter: the version that the
+      // pubspec of Flutter asks for.
+      final String? version = locked == null ? _flutterDependency(name) : null;
+      return version == null ? null : _hostedLib(name, version);
+    }
+    if (locked.source == 'path') {
+      return locked.path == null ? null : '${locked.path}/lib';
+    }
+    if (locked.source != 'hosted' || !locked.fromPubDev) {
+      // A git package, or a private server: not read.
+      return null;
+    }
+    final String? version = locked.version;
+    return version == null ? null : _hostedLib(name, version);
+  }
+
+  /// The `lib` folder of the package [name] of pub.dev at [version], in a
+  /// cache; null and added to [missing] when no cache holds it.
+  String? _hostedLib(String name, String version) {
+    final String folder = '$name-$version';
+    for (final String cache in <String>[
+      ...sources.pubCaches,
+      ?sources.downloads,
+    ]) {
+      if (Directory('$cache/$folder/lib').existsSync()) {
+        return '$cache/$folder/lib';
+      }
+    }
+    if (sources.downloads != null) {
+      missing.add(folder);
+    }
+    return null;
+  }
+
+  Map<String, String>? _flutterDependencies;
+
+  /// The version of [name] in the dependencies of the pubspec of Flutter,
+  /// such as `1.0.1` for `listen: ^1.0.1`.
+  String? _flutterDependency(String name) {
+    _flutterDependencies ??= () {
+      final Map<String, String> versions = <String, String>{};
+      final File pubspec = File(
+        '${sources.flutterRoot}/packages/flutter/pubspec.yaml',
+      );
+      if (!pubspec.existsSync()) {
+        return versions;
+      }
+      bool inDependencies = false;
+      for (final String line in pubspec.readAsLinesSync()) {
+        if (!line.startsWith(' ') && line.trim().isNotEmpty) {
+          inDependencies = line.startsWith('dependencies:');
+          continue;
+        }
+        final Match? match = RegExp(
+          r'^  ([\w-]+):\s*["^>=\s]*(\d+\.\d+\.\d+[\w.+-]*)',
+        ).firstMatch(line);
+        if (inDependencies && match != null) {
+          versions[match.group(1)!] = match.group(2)!;
+        }
+      }
+      return versions;
+    }();
+    return _flutterDependencies![name];
+  }
+
+  /// The packages of the `pubspec.lock` of the package of the file at
+  /// [from], or of the top of the repository (a pub workspace).
+  Map<String, _Locked> _lockOf(String from) {
+    final String root = from.startsWith('project:')
+        ? packageRoot(from.substring('project:'.length))
+        : '';
+    return _locks.putIfAbsent(root, () {
+      final String? lock = read('${root}pubspec.lock') ?? read('pubspec.lock');
+      return lock == null ? <String, _Locked>{} : _parseLock(lock, root);
+    });
+  }
+
+  Map<String, String> _sdkLibrariesMap() => _sdkLibraries ??= () {
+    final Map<String, String> libraries = <String, String>{};
+    final File file = File('${sources.dartSdk}/lib/libraries.json');
+    if (sources.dartSdk == null || !file.existsSync()) {
+      return libraries;
+    }
+    final Object? json = jsonDecode(file.readAsStringSync());
+    if (json is! Map<String, Object?>) {
+      return libraries;
+    }
+    for (final String platform in <String>['vm_common', 'vm']) {
+      final Object? entry = json[platform];
+      final Object? found = entry is Map<String, Object?>
+          ? entry['libraries']
+          : null;
+      if (found is Map<String, Object?>) {
+        for (final MapEntry<String, Object?> library in found.entries) {
+          final Object? value = library.value;
+          if (value is Map<String, Object?> && value['uri'] is String) {
+            libraries[library.key] = value['uri']! as String;
+          }
+        }
+      }
+    }
+    return libraries;
+  }();
+
+  /// The declaration of [name] in the library at [location]: in its file,
+  /// in its parts, and in what it exports.
+  _Declaration? _inLibrary(
+    String name,
+    String location,
+    Set<String> seen,
+    Set<String> unread,
+  ) {
+    if (!seen.add(location)) {
+      return null;
+    }
+    final CompilationUnit? unit = _unit(location);
+    if (unit == null) {
+      return null;
+    }
+    final List<(String, CompilationUnit)> files = <(String, CompilationUnit)>[
+      (location, unit),
+      for (final PartDirective part
+          in unit.directives.whereType<PartDirective>())
+        if (_resolve(part.uri.stringValue ?? '', location)
+            case final String path)
+          if (_unit(path) case final CompilationUnit partUnit) (path, partUnit),
+    ];
+    for (final (String file, CompilationUnit code) in files) {
+      for (final CompilationUnitMember declaration in code.declarations) {
+        final String? declared = switch (declaration) {
+          ClassDeclaration() => declaration.namePart.typeName.lexeme,
+          MixinDeclaration() => declaration.name.lexeme,
+          GenericTypeAlias() => declaration.name.lexeme,
+          EnumDeclaration() => declaration.namePart.typeName.lexeme,
+          ExtensionTypeDeclaration() => declaration.namePart.typeName.lexeme,
+          _ => null,
+        };
+        if (declared == name) {
+          return (file, declaration);
+        }
+      }
+    }
+    for (final ExportDirective export
+        in unit.directives.whereType<ExportDirective>()) {
+      if (!_shows(export.combinators, name)) {
+        continue;
+      }
+      final String uri = export.uri.stringValue ?? '';
+      final String? target = _resolve(uri, location);
+      if (target == null) {
+        unread.add(uri);
+        continue;
+      }
+      if (_inLibrary(name, target, seen, unread) case final _Declaration d) {
+        return d;
+      }
+    }
+    return null;
+  }
+
+  /// The declaration of [name] as the file at [location] sees it: in its
+  /// library, then in its imports, then in `dart:core`. [unread] gets the
+  /// libraries that may hold it and could not be read.
+  _Declaration? _visibleFrom(String name, String location, Set<String> unread) {
+    final CompilationUnit? unit = _unit(location);
+    if (unit == null) {
+      return null;
+    }
+    String library = location;
+    final PartOfDirective? partOf = unit.directives
+        .whereType<PartOfDirective>()
+        .firstOrNull;
+    if (partOf?.uri?.stringValue case final String uri) {
+      library = _resolve(uri, location) ?? location;
+    }
+    final Set<String> seen = <String>{};
+    if (_inLibrary(name, library, seen, unread) case final _Declaration d) {
+      return d;
+    }
+    for (final ImportDirective import
+        in (_unit(library) ?? unit).directives.whereType<ImportDirective>()) {
+      if (!_shows(import.combinators, name)) {
+        continue;
+      }
+      final String uri = import.uri.stringValue ?? '';
+      final String? target = _resolve(uri, library);
+      if (target == null) {
+        unread.add(uri);
+        continue;
+      }
+      if (_inLibrary(name, target, seen, unread) case final _Declaration d) {
+        return d;
+      }
+    }
+    if (_resolve('dart:core', location) case final String core) {
+      return _inLibrary(name, core, seen, unread);
+    }
+    return null;
+  }
+
+  /// The class [name] as the file at [location] sees it.
+  ClassInfo classInfo(String name, String location, [Set<String>? seen]) {
+    seen ??= <String>{};
+    final Set<String> unread = <String>{};
+    final _Declaration? found = _visibleFrom(name, location, unread);
+    if (found == null) {
+      return (
+        location: null,
+        chain: <String>[name],
+        methods: <String>{},
+        unknown: unread.isEmpty
+            ? '`$name` is not found'
+            : '`$name` may be in ${unread.join(', ')}, which is not read',
+      );
+    }
+    final (String file, CompilationUnitMember declaration) = found;
+    final String key = '$file#$name';
+    if (_infos[key] case final ClassInfo info) {
+      return info;
+    }
+    if (!seen.add(key)) {
+      return (
+        location: file,
+        chain: <String>[name],
+        methods: <String>{},
+        unknown: null,
+      );
+    }
+    List<ClassMember> members = <ClassMember>[];
+    List<String> parents = <String>[];
+    switch (declaration) {
+      case ClassDeclaration(:final ClassBody body):
+        members = body is BlockClassBody ? body.members : <ClassMember>[];
+        parents = <String>[
+          ?declaration.extendsClause?.superclass.name.lexeme,
+          ...?declaration.withClause?.mixinTypes.map(_typeName),
+          ...?declaration.implementsClause?.interfaces.map(_typeName),
+        ];
+      case MixinDeclaration():
+        members = declaration.body.members;
+        parents = <String>[
+          ...?declaration.onClause?.superclassConstraints.map(_typeName),
+          ...?declaration.implementsClause?.interfaces.map(_typeName),
+        ];
+      case GenericTypeAlias(:final TypeAnnotation type) when type is NamedType:
+        return _infos[key] = classInfo(type.name.lexeme, file, seen);
+      default:
+        break;
+    }
+    final List<String> chain = <String>[name];
+    final Set<String> methods = <String>{
+      for (final ClassMember member in members)
+        if (member is MethodDeclaration && !member.isStatic) member.name.lexeme,
+    };
+    String? unknown;
+    for (final String parent in parents) {
+      final ClassInfo info = classInfo(parent, file, seen);
+      chain.addAll(info.chain);
+      methods.addAll(info.methods);
+      unknown ??= info.unknown;
+    }
+    return _infos[key] = (
+      location: file,
+      chain: chain,
+      methods: methods,
+      unknown: unknown,
+    );
+  }
+
+  /// Whether `type.name(...)`, or `type(...)` when [name] is empty, makes a
+  /// `type`: a constructor, not a static method such as `Theme.of`. A class
+  /// that is not found is taken as made by `type(...)` only.
+  bool isConstructor(String type, String name, String location) {
+    final _Declaration? found = _visibleFrom(type, location, <String>{});
+    if (found == null) {
+      return name.isEmpty;
+    }
+    final CompilationUnitMember declaration = found.$2;
+    if (declaration is GenericTypeAlias) {
+      return true;
+    }
+    if (declaration is! ClassDeclaration) {
+      return false;
+    }
+    if (name.isEmpty) {
+      return true;
+    }
+    final ClassBody body = declaration.body;
+    return body is BlockClassBody &&
+        body.members.whereType<ConstructorDeclaration>().any(
+          (ConstructorDeclaration c) => c.name?.lexeme == name,
+        );
+  }
+
+  /// Downloads from pub.dev the packages of [missing] into
+  /// [TypeSources.downloads]. Returns whether one was downloaded: a new
+  /// lookup can then read more types. A failed download leaves its types
+  /// undecided.
+  Future<bool> fetchMissing() async {
+    final String? downloads = sources.downloads;
+    if (downloads == null || missing.isEmpty) {
+      return false;
+    }
+    final List<String> wanted = missing.toList();
+    missing.clear();
+    final http.Client client = sources._client ?? http.Client();
+    bool fetched = false;
+    try {
+      for (final String folder in wanted) {
+        final int dash = folder.indexOf('-');
+        final String name = folder.substring(0, dash);
+        final String version = folder.substring(dash + 1);
+        try {
+          final http.Response info = await client
+              .get(
+                Uri.https('pub.dev', '/api/packages/$name/versions/$version'),
+              )
+              .timeout(const Duration(seconds: 20));
+          if (info.statusCode != 200) {
+            continue;
+          }
+          final Object? json = jsonDecode(info.body);
+          final Object? url = json is Map<String, Object?>
+              ? json['archive_url']
+              : null;
+          if (url is! String) {
+            continue;
+          }
+          final http.Response archive = await client
+              .get(Uri.parse(url))
+              .timeout(const Duration(seconds: 60));
+          if (archive.statusCode != 200) {
+            continue;
+          }
+          extractDartFiles(archive.bodyBytes, '$downloads/$folder');
+          fetched = true;
+        } on Exception {
+          continue;
+        }
+      }
+    } finally {
+      if (sources._client == null) {
+        client.close();
+      }
+    }
+    _units.clear();
+    _infos.clear();
+    return fetched;
+  }
+}
+
+/// A package of a `pubspec.lock`.
+typedef _Locked = ({
+  String source,
+  String? version,
+  String? path,
+  bool fromPubDev,
+});
+
+/// The packages of the `pubspec.lock` [text] of the package at [root].
+Map<String, _Locked> _parseLock(String text, String root) {
+  final Map<String, _Locked> packages = <String, _Locked>{};
+  final List<String> lines = text.replaceAll('\r\n', '\n').split('\n');
+  String? name;
+  final Map<String, String> fields = <String, String>{};
+  void flush() {
+    if (name == null) {
+      return;
+    }
+    final String source = fields['source'] ?? '';
+    final String? path = fields['path'];
+    packages[name] = (
+      source: source,
+      version: fields['version'],
+      path: path == null
+          ? null
+          : (path.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(path))
+          ? path
+          : 'project:${_join(root.isEmpty ? '.' : root.substring(0, root.length - 1), path)}',
+      fromPubDev: (fields['url'] ?? 'https://pub.dev').contains('pub.dev'),
+    );
+  }
+
+  bool inPackages = false;
+  for (final String line in lines) {
+    if (line.startsWith('packages:')) {
+      inPackages = true;
+      continue;
+    }
+    if (!line.startsWith(' ') && line.trim().isNotEmpty) {
+      inPackages = false;
+    }
+    if (!inPackages) {
+      continue;
+    }
+    final Match? package = RegExp(r'^  ([\w-]+):\s*$').firstMatch(line);
+    if (package != null) {
+      flush();
+      name = package.group(1);
+      fields.clear();
+      continue;
+    }
+    final Match? field = RegExp(
+      r'^\s{4,}(source|version|path|url):\s*"?([^"]*)"?\s*$',
+    ).firstMatch(line);
+    if (field != null) {
+      fields[field.group(1)!] = field.group(2)!;
+    }
+  }
+  flush();
+  return packages;
+}
+
+String _typeName(NamedType type) => type.name.lexeme;
+
+/// Whether `show` and `hide` let [name] through.
+bool _shows(List<Combinator> combinators, String name) {
+  for (final Combinator combinator in combinators) {
+    if (combinator is ShowCombinator &&
+        !combinator.shownNames.any((SimpleIdentifier n) => n.name == name)) {
+      return false;
+    }
+    if (combinator is HideCombinator &&
+        combinator.hiddenNames.any((SimpleIdentifier n) => n.name == name)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// The folder of the file at [location].
+String _folder(String location) {
+  final String path = location.replaceAll('\\', '/');
+  final int slash = path.lastIndexOf('/');
+  if (slash >= 0) {
+    return path.substring(0, slash);
+  }
+  // A file at the top of the project: `project:pubspec.yaml`.
+  return path.startsWith('project:') ? 'project:.' : '.';
+}
+
+/// [relative] read from the folder [folder], with `.` and `..` resolved.
+String _join(String folder, String relative) {
+  final bool project = folder.startsWith('project:');
+  final String base = project ? folder.substring('project:'.length) : folder;
+  final List<String> parts = <String>[];
+  final bool absolute = base.startsWith('/');
+  for (final String part
+      in '$base/$relative'.replaceAll('\\', '/').split('/')) {
+    if (part.isEmpty || part == '.') {
+      continue;
+    }
+    if (part == '..') {
+      if (parts.isNotEmpty) {
+        parts.removeLast();
+      }
+    } else {
+      parts.add(part);
+    }
+  }
+  final String joined = '${absolute ? '/' : ''}${parts.join('/')}';
+  return project ? 'project:$joined' : joined;
+}
+
+/// Writes the `.dart` files and the `pubspec.yaml` of the package archive
+/// [gzipped] (a `.tar.gz` of pub.dev) into [folder]. A path that would leave
+/// the folder is skipped. Nothing in the archive is run: the agent only
+/// parses its code.
+void extractDartFiles(List<int> gzipped, String folder) {
+  final List<int> tar = gzip.decode(gzipped);
+  String? longName;
+  int offset = 0;
+  while (offset + 512 <= tar.length) {
+    final List<int> header = tar.sublist(offset, offset + 512);
+    if (header.every((int b) => b == 0)) {
+      break;
+    }
+    String text(int from, int length) {
+      final List<int> bytes = header.sublist(from, from + length);
+      final int end = bytes.indexOf(0);
+      return utf8.decode(
+        end < 0 ? bytes : bytes.sublist(0, end),
+        allowMalformed: true,
+      );
+    }
+
+    final int size = int.tryParse(text(124, 12).trim(), radix: 8) ?? 0;
+    final String type = String.fromCharCode(
+      header[156] == 0 ? 48 : header[156],
+    );
+    final String prefix = text(345, 155);
+    String name =
+        longName ?? (prefix.isEmpty ? text(0, 100) : '$prefix/${text(0, 100)}');
+    longName = null;
+    final int start = offset + 512;
+    final List<int> data = tar.sublist(start, start + size);
+    offset = start + ((size + 511) ~/ 512) * 512;
+    if (type == 'L') {
+      // A GNU long name for the next entry.
+      longName = utf8.decode(data, allowMalformed: true).split('\u0000').first;
+      continue;
+    }
+    if (type == 'x') {
+      // A pax header: its `path` is the name of the next entry.
+      for (final String record
+          in utf8.decode(data, allowMalformed: true).split('\n')) {
+        final int equal = record.indexOf('=');
+        if (equal > 0 && record.substring(0, equal).endsWith(' path')) {
+          longName = record.substring(equal + 1);
+        }
+      }
+      continue;
+    }
+    if (type != '0') {
+      continue;
+    }
+    name = name.replaceAll('\\', '/');
+    while (name.startsWith('./')) {
+      name = name.substring(2);
+    }
+    if (name.startsWith('/') ||
+        name.split('/').contains('..') ||
+        !(name == 'pubspec.yaml' ||
+            (name.startsWith('lib/') && name.endsWith('.dart')))) {
+      continue;
+    }
+    final File file = File('$folder/$name');
+    file.parent.createSync(recursive: true);
+    file.writeAsBytesSync(data);
+  }
+}

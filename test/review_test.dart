@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
 import 'fixtures.dart';
+import 'type_fixtures.dart';
 
 void main() {
   test('reviews Dart code written by hand and the pubspec', () {
@@ -1269,5 +1270,119 @@ class _ReleasesViewState extends State<ReleasesView> {
         );
       },
     );
+  });
+
+  group('MEM1 decided by the code', () {
+    late TypeFixtures types;
+    setUpAll(() => types = TypeFixtures.create());
+    tearDownAll(() => types.delete());
+
+    const String page = """
+import 'package:flutter/material.dart';
+import 'package:mystery/mystery.dart';
+class _AState extends State<A> {
+  final _search = TextEditingController();
+  final _mystery = MysteryController();
+  Widget build(BuildContext context) => const SizedBox();
+}""";
+    String diffOf(String source) => <String>[
+      'diff --git a/lib/a.dart b/lib/a.dart',
+      'new file mode 100644',
+      '--- /dev/null',
+      '+++ b/lib/a.dart',
+      '@@ -0,0 +1,${source.split('\n').length} @@',
+      for (final String line in source.split('\n')) '+$line',
+    ].join('\n');
+    final Rule mem1 = Rule(
+      id: 'MEM1',
+      title: 't',
+      text: '## MEM1. t\n\n- **Checked by:** the code of the agent',
+    );
+
+    test('calls no model when every type is read', () async {
+      int requests = 0;
+      final String known = page
+          .replaceAll("import 'package:mystery/mystery.dart';\n", '')
+          .replaceAll('  final _mystery = MysteryController();\n', '');
+      final ReviewResult result = await review(
+        diff: diffOf(known),
+        rules: <Rule>[mem1],
+        client: ModelClient(
+          provider: 'test-provider',
+          baseUrl: 'https://example.com/v1/',
+          models: <String>['test-model'],
+          apiKey: 'test-key',
+          httpClient: MockClient((http.Request request) async {
+            requests++;
+            return http.Response('{}', 500);
+          }),
+        ),
+        readSource: (String path) => switch (path) {
+          'lib/a.dart' => known,
+          'pubspec.lock' => TypeFixtures.lock,
+          _ => null,
+        },
+        typeSources: types.sources(),
+      );
+
+      expect(requests, 0);
+      expect(result.codeRules, <String>['MEM1']);
+      expect(result.accepted.single.rule, 'MEM1');
+      expect(result.accepted.single.line, 3);
+    });
+
+    test('sends the objects it cannot read to the model, and keeps its '
+        'remarks on their lines only', () async {
+      int requests = 0;
+      final ReviewResult result = await review(
+        diff: diffOf(page),
+        rules: <Rule>[mem1],
+        client: ModelClient(
+          provider: 'test-provider',
+          baseUrl: 'https://example.com/v1/',
+          models: <String>['test-model'],
+          apiKey: 'test-key',
+          httpClient: MockClient((http.Request request) async {
+            requests++;
+            return http.Response(
+              jsonEncode(<String, Object>{
+                'choices': <Object>[
+                  <String, Object>{
+                    'message': <String, String>{
+                      'content':
+                          '{"checks": [], "findings": ['
+                          '{"rule": "MEM1", "file": "lib/a.dart", "line": 4, '
+                          '"evidence": "final _search", "message": "m"}, '
+                          '{"rule": "MEM1", "file": "lib/a.dart", "line": 5, '
+                          '"evidence": "final _mystery", "message": "m"}]}',
+                    },
+                  },
+                ],
+              }),
+              200,
+            );
+          }),
+        ),
+        readSource: (String path) => switch (path) {
+          'lib/a.dart' => page,
+          'pubspec.lock' => TypeFixtures.lock,
+          _ => null,
+        },
+        typeSources: types.sources(),
+      );
+
+      expect(requests, 1);
+      expect(result.sentRules, <String>['MEM1']);
+      // Line 4 by the code, line 5 by the model.
+      expect(
+        <int>[for (final Finding f in result.accepted) f.line]..sort(),
+        <int>[4, 5],
+      );
+      expect(
+        result.accepted.where((Finding f) => f.line == 4).single.message,
+        contains('`_search` is a `TextEditingController`'),
+      );
+      expect(result.rejected.single.reason, 'decided by the code of the agent');
+    });
   });
 }

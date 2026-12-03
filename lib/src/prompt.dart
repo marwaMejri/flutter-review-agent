@@ -672,8 +672,9 @@ bool isTestFile(String path) => path.endsWith('_test.dart');
 /// Fields of a rule that the model does not get. `Check`, `Flag when` and
 /// `Do not flag when` are written again as the steps of `Decide`, which every
 /// model follows more reliably. `Source` and `Level` are for the people who
-/// read the rules. `Remarks`, `Remark line`, `Not on a line of`,
-/// `Only when` and `Confirm` are applied by the agent. Leaving them
+/// read the rules. `Remarks`, `Remark line`, `Checked by`, `How the agent
+/// checks it`, `Not on a line of`, `Only when` and `Confirm` are applied by
+/// the agent. Leaving them
 /// out saves tokens on every review.
 const List<String> fieldsNotForModel = <String>[
   'Check',
@@ -683,6 +684,8 @@ const List<String> fieldsNotForModel = <String>[
   'Level',
   'Remarks',
   'Remark line',
+  'Checked by',
+  'How the agent checks it',
   'Not on a line of',
   'Only when',
   'Confirm',

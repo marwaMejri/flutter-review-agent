@@ -77,6 +77,17 @@ runs:
       working-directory: ${{ github.action_path }}
       run: dart pub get
 
+    - name: Get the Flutter sources
+      shell: bash
+      run: |
+        # The code of the framework and of dart:ui only, not the whole SDK:
+        # the agent reads the types of Flutter in it (MEM1). If it fails,
+        # the review goes on, and the model gets what the code cannot read.
+        git clone --quiet --depth 1 --branch stable --filter=blob:none --sparse \
+          https://github.com/flutter/flutter "$RUNNER_TEMP/flutter" &&
+          git -C "$RUNNER_TEMP/flutter" sparse-checkout set packages/flutter/lib engine/src/flutter/lib/ui ||
+          echo "The Flutter sources could not be read: the types of Flutter are left to the model."
+
     - name: Read the pull request
       shell: bash
       env:
@@ -109,7 +120,10 @@ runs:
         FLUTTER_REVIEW_BASE_URL: ${{ inputs.base-url }}
         PACKS: ${{ inputs.packs }}
       run: |
-        args=(--diff "$RUNNER_TEMP/pull_request.diff" --project "$GITHUB_WORKSPACE" --json "$RUNNER_TEMP/review.json")
+        args=(--diff "$RUNNER_TEMP/pull_request.diff" --project "$GITHUB_WORKSPACE" --json "$RUNNER_TEMP/review.json" --packages-cache "$RUNNER_TEMP/pub-packages")
+        if [ -d "$RUNNER_TEMP/flutter/packages/flutter/lib" ]; then
+          args+=(--flutter "$RUNNER_TEMP/flutter")
+        fi
         if [ -f "$RUNNER_TEMP/CONVENTIONS.md" ]; then
           args+=(--conventions "$RUNNER_TEMP/CONVENTIONS.md")
         fi
