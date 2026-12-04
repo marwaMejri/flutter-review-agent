@@ -65,6 +65,20 @@ runs:
         echo "This action reviews pull requests: run it on the pull_request event."
         exit 1
 
+    - name: Start getting the Flutter sources
+      shell: bash
+      run: |
+        # In the background, while Dart is installed: the code of the
+        # framework and of dart:ui only, not the whole SDK. The agent reads
+        # the types of Flutter in it (MEM1). If it fails, the review goes on,
+        # and the model gets what the code cannot read.
+        nohup bash -c '
+          git clone --quiet --depth 1 --branch stable --filter=blob:none --sparse \
+            https://github.com/flutter/flutter "$RUNNER_TEMP/flutter" &&
+            git -C "$RUNNER_TEMP/flutter" sparse-checkout set packages/flutter/lib engine/src/flutter/lib/ui
+          echo $? > "$RUNNER_TEMP/flutter.done"
+        ' > "$RUNNER_TEMP/flutter.log" 2>&1 &
+
     - uses: dart-lang/setup-dart@v1
       with:
         # The problem matcher of setup-dart is a file next to its action. Inside
@@ -76,17 +90,6 @@ runs:
       shell: bash
       working-directory: ${{ github.action_path }}
       run: dart pub get
-
-    - name: Get the Flutter sources
-      shell: bash
-      run: |
-        # The code of the framework and of dart:ui only, not the whole SDK:
-        # the agent reads the types of Flutter in it (MEM1). If it fails,
-        # the review goes on, and the model gets what the code cannot read.
-        git clone --quiet --depth 1 --branch stable --filter=blob:none --sparse \
-          https://github.com/flutter/flutter "$RUNNER_TEMP/flutter" &&
-          git -C "$RUNNER_TEMP/flutter" sparse-checkout set packages/flutter/lib engine/src/flutter/lib/ui ||
-          echo "The Flutter sources could not be read: the types of Flutter are left to the model."
 
     - name: Read the pull request
       shell: bash
@@ -121,8 +124,17 @@ runs:
         PACKS: ${{ inputs.packs }}
       run: |
         args=(--diff "$RUNNER_TEMP/pull_request.diff" --project "$GITHUB_WORKSPACE" --json "$RUNNER_TEMP/review.json" --packages-cache "$RUNNER_TEMP/pub-packages")
-        if [ -d "$RUNNER_TEMP/flutter/packages/flutter/lib" ]; then
+        # The Flutter sources, started in the background: wait for them at
+        # most 60 s more.
+        for _ in $(seq 60); do
+          [ -f "$RUNNER_TEMP/flutter.done" ] && break
+          sleep 1
+        done
+        if [ "$(cat "$RUNNER_TEMP/flutter.done" 2> /dev/null)" = "0" ]; then
           args+=(--flutter "$RUNNER_TEMP/flutter")
+        else
+          echo "The Flutter sources could not be read: the types of Flutter are left to the model."
+          cat "$RUNNER_TEMP/flutter.log" 2> /dev/null || true
         fi
         if [ -f "$RUNNER_TEMP/CONVENTIONS.md" ]; then
           args+=(--conventions "$RUNNER_TEMP/CONVENTIONS.md")
