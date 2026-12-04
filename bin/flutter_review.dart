@@ -236,6 +236,11 @@ Future<void> main(List<String> arguments) async {
     );
   }
   _printReport(result, rules);
+  if (result.timing case final String timing) {
+    stdout
+      ..writeln()
+      ..writeln('Time: $timing');
+  }
   _printChanges(diff, options);
 
   if (jsonPath != null) {
@@ -252,6 +257,7 @@ Future<void> main(List<String> arguments) async {
         'rules': result.sentRules,
         'codeRules': result.codeRules,
         if (result.note case final String note) 'note': note,
+        if (result.timing case final String timing) 'timing': timing,
         'findings': <Map<String, Object>>[
           for (final Finding finding in result.accepted)
             <String, Object>{

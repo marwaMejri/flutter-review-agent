@@ -163,6 +163,7 @@ void main() {
     );
     types.classInfo('TextEditingController', 'project:lib/a.dart');
     expect(await types.fetchMissing(), isTrue);
+    expect(types.downloads.single, startsWith('listen-2.0.0 ('));
     expect(asked.first.host, 'pub.dev');
     expect(
       types.classInfo('TextEditingController', 'project:lib/a.dart').methods,

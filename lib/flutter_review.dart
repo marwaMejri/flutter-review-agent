@@ -38,6 +38,7 @@ class ReviewResult {
     this.codeRules = const <String>[],
     this.checks = const <RuleCheck>[],
     this.note,
+    this.timing,
   });
 
   /// Remarks that cite a known rule and a line of the diff.
@@ -65,6 +66,11 @@ class ReviewResult {
   /// What the agent changed to get a review, for example a pull request
   /// reviewed in several parts. Null when nothing changed.
   final String? note;
+
+  /// Where the time of the review went, for the log: the checks of the code
+  /// of the agent, the packages it downloaded to read their types, and the
+  /// model. Null when nothing was checked.
+  final String? timing;
 }
 
 /// Suffixes of generated Dart files: nobody writes them by hand, so nobody
@@ -203,10 +209,15 @@ Future<ReviewResult> review({
   };
   // A type of a package that no cache holds is downloaded, then the checks
   // run again: a package can lead to another one.
+  final Stopwatch codeWatch = Stopwatch()..start();
   Map<Rule, CodeAnswer> decisions = decide();
   for (int round = 0; round < 3 && await types.fetchMissing(); round++) {
     decisions = decide();
   }
+  codeWatch.stop();
+  final String codeTiming =
+      'code of the agent ${codeWatch.elapsedMilliseconds} ms'
+      '${types.downloads.isEmpty ? '' : ', downloads included: ${types.downloads.join(', ')}'}';
 
   final List<RuleCheck> codeAnswers = <RuleCheck>[];
   final List<Finding> codeFindings = <Finding>[];
@@ -316,12 +327,14 @@ Future<ReviewResult> review({
   }
 
   // With only rules decided by the code, the model is not called.
+  final Stopwatch modelWatch = Stopwatch()..start();
   if (sent.isNotEmpty || hasConventions) {
     await reviewPart(sent, hasConventions, <DiffFile>[
       ...files,
       ...deleted,
     ], whole: sources.isNotEmpty);
   }
+  modelWatch.stop();
   // The model that the review names. A second request, to confirm a remark,
   // must not change it: a failed one leaves no model (#30).
   final String? reviewedBy = client.answeredBy;
@@ -731,6 +744,9 @@ Future<ReviewResult> review({
       ...codeAnswers,
     ],
     note: notes.isEmpty ? null : notes,
+    timing:
+        '$codeTiming; model ${modelWatch.elapsedMilliseconds} ms'
+        '${answers.length > 1 ? ' (${answers.length} requests)' : ''}',
   );
 }
 

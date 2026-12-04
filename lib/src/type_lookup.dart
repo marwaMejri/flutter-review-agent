@@ -128,6 +128,10 @@ class TypeIndex {
   /// [fetchMissing] downloads them.
   final Set<String> missing = <String>{};
 
+  /// The packages downloaded from pub.dev, with the time each one took,
+  /// for the log: `listen-1.0.1 (420 ms)`.
+  final List<String> downloads = <String>[];
+
   /// The packages of pub.dev met in a lookup that no cache holds, by name.
   /// One goes to [missing] only when a class is not found without it: a
   /// class found in another import does not need it.
@@ -613,34 +617,12 @@ class TypeIndex {
     missing.clear();
     final http.Client client = sources._client ?? http.Client();
     Future<bool> fetch(String folder) async {
-      final int dash = folder.indexOf('-');
-      final String name = folder.substring(0, dash);
-      final String version = folder.substring(dash + 1);
-      try {
-        final http.Response info = await client
-            .get(Uri.https('pub.dev', '/api/packages/$name/versions/$version'))
-            .timeout(const Duration(seconds: 20));
-        if (info.statusCode != 200) {
-          return false;
-        }
-        final Object? json = jsonDecode(info.body);
-        final Object? url = json is Map<String, Object?>
-            ? json['archive_url']
-            : null;
-        if (url is! String) {
-          return false;
-        }
-        final http.Response archive = await client
-            .get(Uri.parse(url))
-            .timeout(const Duration(seconds: 60));
-        if (archive.statusCode != 200) {
-          return false;
-        }
-        extractDartFiles(archive.bodyBytes, '$downloads/$folder');
-        return true;
-      } on Exception {
-        return false;
-      }
+      final Stopwatch watch = Stopwatch()..start();
+      final bool done = await _fetch(client, folder, downloads);
+      this.downloads.add(
+        '$folder (${done ? '' : 'failed, '}${watch.elapsedMilliseconds} ms)',
+      );
+      return done;
     }
 
     final bool fetched;
@@ -663,6 +645,43 @@ class TypeIndex {
     _visible.clear();
     _notInCache.clear();
     return fetched;
+  }
+
+  /// Downloads the package [folder] (`name-version`) from pub.dev into
+  /// [downloads]. Returns whether it worked.
+  Future<bool> _fetch(
+    http.Client client,
+    String folder,
+    String downloads,
+  ) async {
+    final int dash = folder.indexOf('-');
+    final String name = folder.substring(0, dash);
+    final String version = folder.substring(dash + 1);
+    try {
+      final http.Response info = await client
+          .get(Uri.https('pub.dev', '/api/packages/$name/versions/$version'))
+          .timeout(const Duration(seconds: 20));
+      if (info.statusCode != 200) {
+        return false;
+      }
+      final Object? json = jsonDecode(info.body);
+      final Object? url = json is Map<String, Object?>
+          ? json['archive_url']
+          : null;
+      if (url is! String) {
+        return false;
+      }
+      final http.Response archive = await client
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 60));
+      if (archive.statusCode != 200) {
+        return false;
+      }
+      extractDartFiles(archive.bodyBytes, '$downloads/$folder');
+      return true;
+    } on Exception {
+      return false;
+    }
   }
 }
 

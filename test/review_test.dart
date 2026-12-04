@@ -1326,6 +1326,7 @@ class _AState extends State<A> {
       );
 
       expect(requests, 0);
+      expect(result.timing, startsWith('code of the agent '));
       expect(result.codeRules, <String>['MEM1']);
       expect(result.accepted.single.rule, 'MEM1');
       expect(result.accepted.single.line, 3);
