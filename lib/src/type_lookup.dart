@@ -124,11 +124,20 @@ class TypeIndex {
   final TypeSources sources;
 
   /// The packages of pub.dev that a lookup needed and that no cache holds,
-  /// by `name-version`. [fetchMissing] downloads them.
+  /// by `name-version`: a class that was not found may be in them.
+  /// [fetchMissing] downloads them.
   final Set<String> missing = <String>{};
 
+  /// The packages of pub.dev met in a lookup that no cache holds, by name.
+  /// One goes to [missing] only when a class is not found without it: a
+  /// class found in another import does not need it.
+  final Map<String, String> _notInCache = <String, String>{};
+
   final Map<String, CompilationUnit?> _units = <String, CompilationUnit?>{};
-  final Map<String, ClassInfo> _infos = <String, ClassInfo>{};
+
+  /// The classes read, by the location of their file, then by name.
+  final Map<String, Map<String, ClassInfo>> _infos =
+      <String, Map<String, ClassInfo>>{};
   final Map<String, Map<String, _Locked>> _locks =
       <String, Map<String, _Locked>>{};
   Map<String, String>? _sdkLibraries;
@@ -136,6 +145,8 @@ class TypeIndex {
   /// Uses [source] as the code of the file at [location], such as the
   /// version of a file before the pull request.
   void setSource(String location, String source) {
+    _texts[location] = source;
+    _outlines.remove(location);
     _units[location] = parseString(
       content: source,
       throwIfDiagnostics: false,
@@ -146,20 +157,49 @@ class TypeIndex {
   /// Forgets the code of the file at [location] given to [setSource].
   void removeSource(String location) {
     _units.remove(location);
+    _texts.remove(location);
+    _outlines.remove(location);
     _forget(location);
   }
 
   /// Forgets what was read of the classes of the file at [location].
-  void _forget(String location) => _infos.removeWhere(
-    (String key, ClassInfo _) => key.startsWith('$location#'),
-  );
+  void _forget(String location) {
+    _infos.remove(location);
+    _visible.remove(location);
+  }
 
-  CompilationUnit? _unit(String location) => _units.putIfAbsent(location, () {
-    final String? code = location.startsWith('project:')
+  final Map<String, String?> _texts = <String, String?>{};
+
+  String? _text(String location) => _texts.putIfAbsent(
+    location,
+    () => location.startsWith('project:')
         ? read(location.substring('project:'.length))
         : (File(location).existsSync()
               ? File(location).readAsStringSync()
-              : null);
+              : null),
+  );
+
+  final Map<String, ({Set<String> names, bool links})?> _outlines =
+      <String, ({Set<String> names, bool links})?>{};
+
+  /// What a quick read of the file at [location] shows, before any parse:
+  /// the names that it may declare, and whether it exports or has parts.
+  ({Set<String> names, bool links})? _outline(String location) =>
+      _outlines.putIfAbsent(location, () {
+        final String? text = _text(location);
+        if (text == null) {
+          return null;
+        }
+        return (
+          names: <String>{
+            for (final Match m in _declaration.allMatches(text)) m.group(2)!,
+          },
+          links: _exportOrPart.hasMatch(text),
+        );
+      });
+
+  CompilationUnit? _unit(String location) => _units.putIfAbsent(location, () {
+    final String? code = _text(location);
     return code == null
         ? null
         : parseString(content: code, throwIfDiagnostics: false).unit;
@@ -253,7 +293,7 @@ class TypeIndex {
       }
     }
     if (sources.downloads != null) {
-      missing.add(folder);
+      _notInCache[name] = folder;
     }
     return null;
   }
@@ -339,6 +379,14 @@ class TypeIndex {
     if (!seen.add(location)) {
       return null;
     }
+    // A file with no declaration of the class, that exports nothing and
+    // has no part, cannot declare it: no need to parse it.
+    if (!_units.containsKey(location)) {
+      final ({Set<String> names, bool links})? outline = _outline(location);
+      if (outline != null && !outline.names.contains(name) && !outline.links) {
+        return null;
+      }
+    }
     final CompilationUnit? unit = _unit(location);
     if (unit == null) {
       return null;
@@ -388,6 +436,25 @@ class TypeIndex {
   /// library, then in its imports, then in `dart:core`. [unread] gets the
   /// libraries that may hold it and could not be read.
   _Declaration? _visibleFrom(String name, String location, Set<String> unread) {
+    final Map<String, (_Declaration?, Set<String>)> made =
+        _visible[location] ??= <String, (_Declaration?, Set<String>)>{};
+    if (made[name] case (final _Declaration? found, final Set<String> was)) {
+      unread.addAll(was);
+      return found;
+    }
+    final Set<String> notRead = <String>{};
+    final _Declaration? found = _search(name, location, notRead);
+    made[name] = (found, notRead);
+    unread.addAll(notRead);
+    return found;
+  }
+
+  /// The lookups already made, by the location they were made from, then
+  /// by name.
+  final Map<String, Map<String, (_Declaration?, Set<String>)>> _visible =
+      <String, Map<String, (_Declaration?, Set<String>)>>{};
+
+  _Declaration? _search(String name, String location, Set<String> unread) {
     final CompilationUnit? unit = _unit(location);
     if (unit == null) {
       return null;
@@ -430,6 +497,17 @@ class TypeIndex {
     final Set<String> unread = <String>{};
     final _Declaration? found = _visibleFrom(name, location, unread);
     if (found == null) {
+      for (final String uri in unread) {
+        if (uri.startsWith('package:') && uri.contains('/')) {
+          final String package = uri.substring(
+            'package:'.length,
+            uri.indexOf('/'),
+          );
+          if (_notInCache[package] case final String folder) {
+            missing.add(folder);
+          }
+        }
+      }
       return (
         location: null,
         chain: <String>[name],
@@ -441,7 +519,7 @@ class TypeIndex {
     }
     final (String file, CompilationUnitMember declaration) = found;
     final String key = '$file#$name';
-    if (_infos[key] case final ClassInfo info) {
+    if (_infos[file]?[name] case final ClassInfo info) {
       return info;
     }
     if (!seen.add(key)) {
@@ -469,7 +547,11 @@ class TypeIndex {
           ...?declaration.implementsClause?.interfaces.map(_typeName),
         ];
       case GenericTypeAlias(:final TypeAnnotation type) when type is NamedType:
-        return _infos[key] = classInfo(type.name.lexeme, file, seen);
+        return (_infos[file] ??= <String, ClassInfo>{})[name] = classInfo(
+          type.name.lexeme,
+          file,
+          seen,
+        );
       default:
         break;
     }
@@ -485,7 +567,7 @@ class TypeIndex {
       methods.addAll(info.methods);
       unknown ??= info.unknown;
     }
-    return _infos[key] = (
+    return (_infos[file] ??= <String, ClassInfo>{})[name] = (
       location: file,
       chain: chain,
       methods: methods,
@@ -530,47 +612,56 @@ class TypeIndex {
     final List<String> wanted = missing.toList();
     missing.clear();
     final http.Client client = sources._client ?? http.Client();
-    bool fetched = false;
-    try {
-      for (final String folder in wanted) {
-        final int dash = folder.indexOf('-');
-        final String name = folder.substring(0, dash);
-        final String version = folder.substring(dash + 1);
-        try {
-          final http.Response info = await client
-              .get(
-                Uri.https('pub.dev', '/api/packages/$name/versions/$version'),
-              )
-              .timeout(const Duration(seconds: 20));
-          if (info.statusCode != 200) {
-            continue;
-          }
-          final Object? json = jsonDecode(info.body);
-          final Object? url = json is Map<String, Object?>
-              ? json['archive_url']
-              : null;
-          if (url is! String) {
-            continue;
-          }
-          final http.Response archive = await client
-              .get(Uri.parse(url))
-              .timeout(const Duration(seconds: 60));
-          if (archive.statusCode != 200) {
-            continue;
-          }
-          extractDartFiles(archive.bodyBytes, '$downloads/$folder');
-          fetched = true;
-        } on Exception {
-          continue;
+    Future<bool> fetch(String folder) async {
+      final int dash = folder.indexOf('-');
+      final String name = folder.substring(0, dash);
+      final String version = folder.substring(dash + 1);
+      try {
+        final http.Response info = await client
+            .get(Uri.https('pub.dev', '/api/packages/$name/versions/$version'))
+            .timeout(const Duration(seconds: 20));
+        if (info.statusCode != 200) {
+          return false;
         }
+        final Object? json = jsonDecode(info.body);
+        final Object? url = json is Map<String, Object?>
+            ? json['archive_url']
+            : null;
+        if (url is! String) {
+          return false;
+        }
+        final http.Response archive = await client
+            .get(Uri.parse(url))
+            .timeout(const Duration(seconds: 60));
+        if (archive.statusCode != 200) {
+          return false;
+        }
+        extractDartFiles(archive.bodyBytes, '$downloads/$folder');
+        return true;
+      } on Exception {
+        return false;
       }
+    }
+
+    final bool fetched;
+    try {
+      // All at once: the review waits for the slowest one only.
+      fetched = (await Future.wait(wanted.map(fetch))).contains(true);
     } finally {
       if (sources._client == null) {
         client.close();
       }
     }
-    _units.clear();
+    // The files read so far do not change: only what was not found is
+    // looked for again.
+    _texts.removeWhere((String _, String? text) => text == null);
+    _outlines.removeWhere(
+      (String _, ({Set<String> names, bool links})? outline) => outline == null,
+    );
+    _units.removeWhere((String _, CompilationUnit? unit) => unit == null);
     _infos.clear();
+    _visible.clear();
+    _notInCache.clear();
     return fetched;
   }
 }
@@ -638,6 +729,12 @@ Map<String, _Locked> _parseLock(String text, String root) {
 }
 
 String _typeName(NamedType type) => type.name.lexeme;
+
+final RegExp _exportOrPart = RegExp(r'^\s*(export|part)\s', multiLine: true);
+
+final RegExp _declaration = RegExp(
+  r'\b(class|mixin|typedef|enum|type)\s+(?!class\b)([A-Za-z_$][\w$]*)',
+);
 
 /// Whether `show` and `hide` let [name] through.
 bool _shows(List<Combinator> combinators, String name) {

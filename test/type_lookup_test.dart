@@ -94,6 +94,33 @@ void main() {
     expect(types.missing, <String>{'listen-2.0.0'});
   });
 
+  test('downloads nothing for a class found in another import', () {
+    final TypeIndex types = TypeIndex(
+      read: (String path) => switch (path) {
+        'lib/a.dart' =>
+          "import 'package:router/router.dart';\n"
+              "import 'package:flutter/material.dart';",
+        'pubspec.lock' =>
+          '${TypeFixtures.lock}  router:\n    description:\n'
+              '      url: "https://pub.dev"\n    source: hosted\n'
+              '    version: "1.0.0"\n',
+        _ => null,
+      },
+      packages: const <String, String>{},
+      sources: fixtures.sources(downloads: '${fixtures.root.path}/dl2'),
+    );
+    expect(
+      types.classInfo('ScrollController', 'project:lib/a.dart').methods,
+      contains('dispose'),
+    );
+    expect(types.missing, isEmpty);
+    expect(
+      types.classInfo('RouterController', 'project:lib/a.dart').unknown,
+      isNotNull,
+    );
+    expect(types.missing, <String>{'router-1.0.0'});
+  });
+
   test('downloads a missing package from pub.dev, then reads it', () async {
     final String downloads = '${fixtures.root.path}/downloads';
     final List<Uri> asked = <Uri>[];
@@ -162,6 +189,9 @@ void main() {
           "part of '../core.dart';\ntypedef Store = BaseStore;\n"
               'class BaseStore { void dispose() {} }',
         'packages/core/lib/other.dart' => 'class Store {}',
+        'packages/core/lib/mixins.dart' =>
+          'mixin class Notifier { void dispose() {} }\n'
+              'base class Box extends Object with Notifier {}',
         _ => null,
       },
       packages: const <String, String>{'app': 'app/', 'core': 'packages/core/'},
@@ -169,6 +199,11 @@ void main() {
     );
     expect(
       types.classInfo('Store', 'project:app/lib/a.dart').methods,
+      contains('dispose'),
+    );
+    // A `mixin class` and a `base class`, read without a parse first.
+    expect(
+      types.classInfo('Box', 'project:packages/core/lib/mixins.dart').methods,
       contains('dispose'),
     );
   });

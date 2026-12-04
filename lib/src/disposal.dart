@@ -254,7 +254,13 @@ typedef _Owned = ({
             },
             onStatement: (ExpressionStatement s) {
               // A Timer.periodic that is not kept: nothing can cancel it.
-              if (created(s.expression) case ('Timer', 'periodic')) {
+              final Expression e = s.expression;
+              final bool timer =
+                  e is MethodInvocation &&
+                  e.methodName.name == 'periodic' &&
+                  e.target is SimpleIdentifier &&
+                  (e.target! as SimpleIdentifier).name == 'Timer';
+              if (timer && created(e) == ('Timer', 'periodic')) {
                 owned.add((
                   name: '',
                   type: 'Timer',
