@@ -46,7 +46,9 @@ Every rule has the same parts:
   A remark on a `///` comment is first moved to the member below it.
 - **Not on a line of:** optional. The agent refuses a remark of the rule on a
   line that has a remark of one of these rules. MEM1 has `B2`: an object
-  created in `build()` is B2, never MEM1. The model does not get this line.
+  created in `build()` is B2, never MEM1. MEM3 has `MEM1`: a timer or an
+  object that MEM1 flags is one problem, and releasing it also releases the
+  closure that MEM3 is about. The model does not get this line.
 - **Only when:** optional. With "an added line under lib/ shows a
   behavior", as for T3, the agent keeps a remark of the rule only when an
   added line of code under `lib/` has a condition (`if`, `switch`, `? :`,

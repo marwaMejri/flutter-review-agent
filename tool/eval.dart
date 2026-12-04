@@ -19,7 +19,8 @@
 // FLUTTER_REVIEW_PROVIDER, and so on.
 //
 // Each case is eval/cases/<name>.diff. The full new version of its changed
-// files is in eval/files/<name>/.
+// files is in eval/files/<name>/, and eval/pubspec.lock is the lock of the
+// example app that the cases come from.
 
 import 'dart:convert';
 import 'dart:io';
@@ -54,6 +55,11 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
+  // As the Action reads them: the Flutter of this machine, the pub cache,
+  // and pub.dev for a package that the cache does not hold.
+  final TypeSources typeSources = TypeSources.ofThisMachine(
+    downloads: '${Directory.systemTemp.path}/flutter_review_packages',
+  );
   final int runs = int.parse(options.option('runs')!);
   final Duration pause = Duration(seconds: int.parse(options.option('pause')!));
   final List<String> only = options.multiOption('case');
@@ -113,8 +119,14 @@ Future<void> main(List<String> arguments) async {
     for (final EvalCase evalCase in cases) {
       final String diff = File('eval/cases/${evalCase.name}.diff')
           .readAsStringSync();
+      // The files of the case, and the lock of the example app that the
+      // cases come from: the agent reads the types of its packages (MEM1).
       String? readSource(String path) {
-        final File file = File('eval/files/${evalCase.name}/$path');
+        final File file = File(
+          path == 'pubspec.lock'
+              ? 'eval/pubspec.lock'
+              : 'eval/files/${evalCase.name}/$path',
+        );
         return file.existsSync() ? file.readAsStringSync() : null;
       }
 
@@ -132,6 +144,7 @@ Future<void> main(List<String> arguments) async {
             rules: rules,
             client: client,
             readSource: readSource,
+            typeSources: typeSources,
           );
         } on ModelException catch (error) {
           stdout.writeln('$label error: $error');

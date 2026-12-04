@@ -1332,6 +1332,63 @@ class _AState extends State<A> {
       expect(result.accepted.single.line, 3);
     });
 
+    test('refuses MEM3 on the line of a MEM1 decided by the code', () async {
+      const String clock = """
+import 'dart:async';
+import 'package:flutter/material.dart';
+class _ClockState extends State<Clock> {
+  void initState() {
+    super.initState();
+    Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+  Widget build(BuildContext context) => const SizedBox();
+}""";
+      final ReviewResult result = await review(
+        diff: diffOf(clock),
+        rules: <Rule>[
+          mem1,
+          Rule(
+            id: 'MEM3',
+            title: 't',
+            text: '## MEM3. t\n\n- **Not on a line of:** MEM1',
+          ),
+        ],
+        client: ModelClient(
+          provider: 'test-provider',
+          baseUrl: 'https://example.com/v1/',
+          models: <String>['test-model'],
+          apiKey: 'test-key',
+          httpClient: MockClient((http.Request request) async {
+            return http.Response(
+              jsonEncode(<String, Object>{
+                'choices': <Object>[
+                  <String, Object>{
+                    'message': <String, String>{
+                      'content':
+                          '{"checks": [], "findings": ['
+                          '{"rule": "MEM3", "file": "lib/a.dart", "line": 6, '
+                          '"evidence": "Timer.periodic", "message": "m"}]}',
+                    },
+                  },
+                ],
+              }),
+              200,
+            );
+          }),
+        ),
+        readSource: (String path) => switch (path) {
+          'lib/a.dart' => clock,
+          'pubspec.lock' => TypeFixtures.lock,
+          _ => null,
+        },
+        typeSources: types.sources(),
+      );
+
+      expect(result.accepted.single.rule, 'MEM1');
+      expect(result.accepted.single.line, 6);
+      expect(result.rejected.single.reason, 'MEM1 is on the same line');
+    });
+
     test('sends the objects it cannot read to the model, and keeps its '
         'remarks on their lines only', () async {
       int requests = 0;

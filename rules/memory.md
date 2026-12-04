@@ -242,4 +242,5 @@ These rules target leaks.
   widget, it keeps the context, and the widget tree behind it, in memory.
 - **Source:** [DevTools, Memory view](https://docs.flutter.dev/tools/devtools/memory) ("if the closure doesn't outlive the widget, it's ok to pass the context to the closure")
 - **Level:** issue
+- **Not on a line of:** MEM1
 - **Triggers:** `context`
