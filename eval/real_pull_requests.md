@@ -2525,3 +2525,82 @@ Errors found by these runs, and fixed before the numbers above:
   their documentation contradicts. Fix: added, with their builder; no new
   remark on the pull requests above (their children are written one by
   one).
+
+## v1.1, step 4: MEM1 decided by the code of the agent
+
+MEM1 is no longer decided by the model. The agent reads the type of each
+object that a class creates in its code (`lib/src/type_lookup.dart`): it
+follows the imports, the exports and the parents, in the project, the
+Flutter SDK, the Dart SDK and the packages of pub.dev at the version of the
+`pubspec.lock`, downloaded when no cache holds them. Nothing is listed by
+hand: a new type of Flutter or of a package is read like the others. An
+object whose type cannot be read goes to the model, and its remarks are kept
+on the line of that object only. In v1, the model decided MEM1 with words
+as triggers (`Controller`, `FocusNode`...), and the agent refused two kinds
+of wrong remark after it (#23, #24).
+
+What changed from v1:
+
+- A class with no `dispose()` that disposes one of its objects in another
+  method (`_dispose()`) and forgets another one is flagged.
+- A controller in a `StatelessWidget` is flagged: it has no `dispose()`.
+- An object built on an object that the class disposes, such as a
+  `CurvedAnimation` on its `AnimationController`, is not: "Disposing the
+  parent animation ... will also clean up this object" (CurvedAnimation).
+- A `static` field and a top-level variable are not flagged.
+- Only what the pull request makes: an object left undisposed before it, in
+  any file of the pull request, is not flagged (code moved, a field
+  renamed); a `dispose()` call removed by the pull request is.
+
+Measured with no model:
+
+| Set | Remarks expected | Result |
+|---|---|---|
+| 24 synthetic cases and 5 diff cases (`test/disposal_test.dart`), written before the code | a remark on the lines marked, the model for the lines marked as such | as expected |
+| The MEM1 cases of `eval/cases` and the test pull requests | #8 line 18, #23 line 23, #43 line 19, MEM1-flag line 14, MEM1-flag-timer line 19; none on #24 and MEM1-ok-passed | as expected; #24 had a false MEM1 in v1 |
+| The 50 real pull requests | none known | no remark, as in v1 |
+| 521 merged pull requests mined since 2025, with every changed file | not known before the run | 22 remarks on 14 pull requests, each one read in the code: all are objects that the pull request leaves undisposed (fluffychat poll, sign-in and bootstrap view models, `MatrixState`, `AudioRecorder`, `OverlayEntry`; lichess contacts, conversation, carousel, page controller, engine settings, emoji picker, evaluation service; samples date planner) |
+
+Compared with the version where the model decides (`gemini-3.5-flash-lite`,
+MEM1 alone), on 44 of these pull requests (5 more got no answer from the
+provider, busy):
+
+| | The code | The model |
+|---|---|---|
+| Undisposed objects found | 18 | 9 |
+| Missed | 0 | 9 |
+| False remarks | 0 | 6 (5 global `ScrollController` of lichess, made for the whole life of the app; 1 on a `Future`) |
+
+The model often flagged the first object of a class and missed the next
+ones. The 18 include the case that the code missed first (lichess
+`evaluation_service.dart`, a `_dispose()` that forgets one object), fixed by
+the rule on a class that disposes one of its objects.
+
+On GitHub (test pull request #47, a copy of #8): MEM1 by the code, line 18.
+Time of the review step, from its log: the code of the agent 1.8 s (MEM1,
+P5, P9 and the downloads of `go_router`, `material_ui`, `provider` and
+`listen`, made at the same time, 0.6 s at most), the model 1.5 s. The Flutter
+sources (3.4 s) are fetched while Dart is installed, so they add no time.
+The rest of the step (installing Dart, starting Dart twice) was already in
+v1.
+
+Errors found by these runs, and fixed before the numbers above:
+
+- Code moved to another file was taken for new (thunder): the agent compares
+  with every file before the pull request, deleted files included, and a
+  field renamed while moved.
+- `AutoScrollController` (88 objects of fluffychat) only `implements`
+  `ScrollController`: the parents now include `implements`.
+- Two libraries of the Dart SDK were not found: their paths are read in the
+  `libraries.json` of the SDK.
+- `const AsyncSnapshot.nothing()` was read as a type `nothing`; generated
+  files (`.g.dart`) were read: both fixed.
+- A project made with an older Flutter has no `listen` in its lock, while
+  the Flutter of the Action moved `ChangeNotifier` there: a package that
+  Flutter depends on is read at the version of the pubspec of Flutter.
+- The first change to make the lookup faster made the whole run slower
+  (2,980 s): the cleanup of the memory went through all of it for each
+  file. Fixed: 643 s for the whole run, from 1,124 s, the same remarks.
+- In the first comparison, the copies of the mined pull requests held only
+  the files with a list or a builder: every changed file was fetched again,
+  and the comparison run again on them.
