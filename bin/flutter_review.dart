@@ -29,6 +29,13 @@ Future<void> main(List<String> arguments) async {
           'or the flutter command.',
     )
     ..addOption(
+      'dart-sdk',
+      help:
+          'A Dart SDK, or a folder that holds its lib/libraries.json, where '
+          'the types of dart:core and dart:async are read (MEM1, B2). '
+          'Default: the SDK that runs the agent.',
+    )
+    ..addOption(
       'packages-cache',
       help:
           'Folder where the packages of pub.dev that the pub cache does not '
@@ -186,6 +193,7 @@ Future<void> main(List<String> arguments) async {
       },
       typeSources: TypeSources.ofThisMachine(
         flutterRoot: options.option('flutter'),
+        dartSdk: options.option('dart-sdk'),
         downloads: options.option('packages-cache'),
       ),
     );

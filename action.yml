@@ -79,7 +79,35 @@ runs:
           echo $? > "$RUNNER_TEMP/flutter.done"
         ' > "$RUNNER_TEMP/flutter.log" 2>&1 &
 
+    - name: Get the build of the agent
+      id: build
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        # The build of these sources, made by .github/workflows/build.yml:
+        # with it, no Dart is installed and nothing is compiled. Its name is
+        # the hash of the sources, so a build is only used for the code it
+        # was made from. Without it (another system, a version with no build
+        # yet, changed sources), the agent is compiled.
+        if [ "$RUNNER_OS" != Linux ] || [ "$RUNNER_ARCH" != X64 ]; then
+          echo "No build for $RUNNER_OS $RUNNER_ARCH: the agent is compiled."
+          exit 0
+        fi
+        hash=$(bash tool/source_hash.sh)
+        url="https://github.com/marwaMejri/flutter-review-agent/releases/download/builds/flutter-review-linux-x64-$hash.tar.gz"
+        agent="$RUNNER_TEMP/agent"
+        mkdir -p "$agent"
+        if curl --fail --silent --show-error --location --max-time 60 "$url" |
+            tar -xzf - -C "$agent" &&
+            "$agent/bin/flutter_review" --help > /dev/null; then
+          echo "Build $hash of the agent."
+          echo "agent=$agent" >> "$GITHUB_OUTPUT"
+        else
+          echo "No build of these sources ($hash): the agent is compiled."
+        fi
+
     - uses: dart-lang/setup-dart@v1
+      if: steps.build.outputs.agent == ''
       with:
         # The problem matcher of setup-dart is a file next to its action. Inside
         # this composite action, GITHUB_ACTION_PATH points here instead, so the
@@ -87,6 +115,7 @@ runs:
         problem-matcher: false
 
     - name: Install the agent
+      if: steps.build.outputs.agent == ''
       shell: bash
       working-directory: ${{ github.action_path }}
       run: dart pub get
@@ -122,6 +151,7 @@ runs:
         FLUTTER_REVIEW_MODEL: ${{ inputs.model }}
         FLUTTER_REVIEW_BASE_URL: ${{ inputs.base-url }}
         PACKS: ${{ inputs.packs }}
+        AGENT: ${{ steps.build.outputs.agent }}
       run: |
         args=(--diff "$RUNNER_TEMP/pull_request.diff" --project "$GITHUB_WORKSPACE" --json "$RUNNER_TEMP/review.json" --packages-cache "$RUNNER_TEMP/pub-packages")
         # The Flutter sources, started in the background: wait for them at
@@ -144,7 +174,12 @@ runs:
         done
         # A failed review must not fail the job: the next step writes why on
         # the pull request.
-        dart run bin/flutter_review.dart "${args[@]}" || echo "The review did not finish."
+        if [ -n "$AGENT" ]; then
+          "$AGENT/bin/flutter_review" --dart-sdk "$AGENT/dart-sdk" "${args[@]}" ||
+            echo "The review did not finish."
+        else
+          dart run bin/flutter_review.dart "${args[@]}" || echo "The review did not finish."
+        fi
 
     - name: Write the review on the pull request
       shell: bash
@@ -153,6 +188,11 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         PULL_REQUEST: ${{ github.event.pull_request.number }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        AGENT: ${{ steps.build.outputs.agent }}
       run: |
-        dart run bin/github_review.dart --result "$RUNNER_TEMP/review.json" \
-          --pull-request "$PULL_REQUEST" --commit "$HEAD_SHA"
+        args=(--result "$RUNNER_TEMP/review.json" --pull-request "$PULL_REQUEST" --commit "$HEAD_SHA")
+        if [ -n "$AGENT" ]; then
+          "$AGENT/bin/github_review" "${args[@]}"
+        else
+          dart run bin/github_review.dart "${args[@]}"
+        fi

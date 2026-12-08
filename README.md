@@ -137,6 +137,15 @@ large pull request; on the free Groq plan, that is about 20 reviews a day. A pul
 GitHub does not pass secrets to workflows triggered from a fork
 ([GitHub docs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)).
 
+On a Linux x64 runner, the Action downloads the agent already built from
+its own sources: no Dart is installed and nothing is compiled. The builds
+are made by [`.github/workflows/build.yml`](.github/workflows/build.yml),
+after the tests pass, and kept in the release `builds`. Each one is named
+after the hash of the sources it was built from
+([`tool/source_hash.sh`](tool/source_hash.sh)), so the Action only uses a
+build of the code it runs. With no build (another system, a version not
+built yet), the Action installs Dart and compiles the agent.
+
 ## Run it on your machine
 
 ```sh
@@ -150,7 +159,9 @@ dart run bin/flutter_review.dart --diff pr.diff --project ../my_app \
 The types of Flutter are read in the Flutter SDK of `FLUTTER_ROOT` or of
 the `flutter` command (`--flutter` to choose another one), and the packages
 in your pub cache; with `--packages-cache <folder>`, a package that the cache
-does not hold is downloaded from pub.dev into that folder.
+does not hold is downloaded from pub.dev into that folder. The types of
+`dart:core` and `dart:async` are read in the Dart SDK that runs the agent
+(`--dart-sdk` to choose another one).
 
 The key is read from `FLUTTER_REVIEW_API_KEY`. The output shows the remarks,
 the remarks refused by the agent with the reason, and the answer of the model

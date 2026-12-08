@@ -1,0 +1,60 @@
+# Tests the agent on each push, then builds it for Linux x64 and attaches the
+# build to the release "builds", under a name made of the hash of its
+# sources (tool/source_hash.sh). The Action downloads the build of its own
+# sources: a review then installs no Dart and compiles nothing. A version of
+# the agent with no build (another system, a build not ready yet) is compiled
+# as before.
+name: Build
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dart-lang/setup-dart@v1
+
+      - name: Test
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+
+      - name: Build
+        run: |
+          hash=$(bash tool/source_hash.sh)
+          name="flutter-review-linux-x64-$hash.tar.gz"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          if gh release view builds --json assets --jq '.assets[].name' 2> /dev/null | grep -qx "$name"; then
+            echo "$name is already built."
+            exit 0
+          fi
+          agent="$RUNNER_TEMP/agent"
+          mkdir -p "$agent/bin" "$agent/dart-sdk"
+          dart compile exe bin/flutter_review.dart -o "$agent/bin/flutter_review"
+          dart compile exe bin/github_review.dart -o "$agent/bin/github_review"
+          # The sources of the Dart SDK that built the agent: it reads the
+          # types of dart:core and dart:async there (MEM1, B2).
+          (cd "$DART_HOME" && find lib -name '*.dart' -o -name libraries.json) |
+            tar -C "$DART_HOME" -cf - -T - | tar -C "$agent/dart-sdk" -xf -
+          tar -czf "$RUNNER_TEMP/$name" -C "$agent" .
+          echo "BUILT=$RUNNER_TEMP/$name" >> "$GITHUB_ENV"
+
+      - name: Attach the build to the release "builds"
+        if: env.BUILT != ''
+        run: |
+          if ! gh release view builds > /dev/null 2>&1; then
+            gh release create builds --prerelease --title "Builds of the agent" \
+              --notes "Built by .github/workflows/build.yml. Each file is named after the hash of the sources it was built from (tool/source_hash.sh). The Action uses them; nothing to download by hand."
+          fi
+          gh release upload builds "$BUILT" --clobber

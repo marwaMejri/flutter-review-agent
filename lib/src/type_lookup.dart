@@ -40,11 +40,15 @@ class TypeSources {
   /// The sources of this machine: the Flutter SDK of `FLUTTER_ROOT` or of
   /// the `flutter` command, the Dart SDK that runs the agent, and the pub
   /// cache.
-  factory TypeSources.ofThisMachine({String? flutterRoot, String? downloads}) =>
-      TypeSources(
-        flutterRoot: flutterRoot ?? _flutterOfThisMachine(),
-        downloads: downloads,
-      );
+  factory TypeSources.ofThisMachine({
+    String? flutterRoot,
+    String? dartSdk,
+    String? downloads,
+  }) => TypeSources(
+    flutterRoot: flutterRoot ?? _flutterOfThisMachine(),
+    dartSdk: dartSdk,
+    downloads: downloads,
+  );
 
   static String? _dartSdkOfThisProcess() {
     final File dart = File(Platform.resolvedExecutable);
