@@ -2719,5 +2719,13 @@ Time of the code of the agent in this evaluation, on a Windows laptop: the
 median per case went from 0.05 s to 3.4 s (the waits for the quota of the
 provider are left out). Before, the types were read for MEM1 only, which
 rarely needs them; B2 reads the type of each object created in `build()`.
-On the 2-core Linux machine of the measures above: 0.85 s per case. The
-time on GitHub is measured next.
+On the 2-core Linux machine of the measures above: 0.85 s per case.
+
+On GitHub (test pull request #48, the change of #29, agent `b2-code`): B2 by
+the code on lines 21 and 22, and B2 not sent to the model; T3 (allowed).
+Time from the log: the code of the agent 3.1 s, with the downloads of 5
+packages made at the same time (0.9 s at most; `dropdown_button2` is now
+read for B2), against 1.8 s for MEM1 alone on #47: B2 adds about 1 s. The
+model took 8.5 s (1.5 s on #47, the same model: the time of the provider
+varies). The Review step took 19 s; installing Dart (25 s, 11 s on #47) and
+the second start of Dart that writes the review (9 s) do not depend on B2.
