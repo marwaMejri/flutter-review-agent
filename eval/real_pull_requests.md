@@ -2729,3 +2729,36 @@ read for B2), against 1.8 s for MEM1 alone on #47: B2 adds about 1 s. The
 model took 8.5 s (1.5 s on #47, the same model: the time of the provider
 varies). The Review step took 19 s; installing Dart (25 s, 11 s on #47) and
 the second start of Dart that writes the review (9 s) do not depend on B2.
+
+## v1.1: the time of a review on GitHub
+
+Before, each review installed Dart and compiled the agent twice: once to
+review, once to write the review on the pull request, both with the Dart
+analyzer. Two changes, measured on test pull request #48 (the change of
+#29), the same remarks before and after (B2 on lines 21 and 22, T3):
+
+- The step that writes the review no longer loads the Dart analyzer
+  (`lib/github.dart`): Dart starts it in about 1 s, from about 10 s. A test
+  checks that it never loads the analyzer again.
+- `.github/workflows/build.yml` tests the agent on each push, builds it for
+  Linux x64 with the sources of the Dart SDK that it reads (`dart:core`,
+  `dart:async`), and attaches the build to the release `builds`, named after
+  the hash of its sources (`tool/source_hash.sh`). The Action computes the
+  same hash on its own code and downloads that build: no Dart is installed
+  and nothing is compiled. With no build (another system, a version not
+  built yet), it compiles the agent as before. The first test of the
+  compiled agent found that it read no type of `dart:async` (no SDK next to
+  it); the sources of the SDK are now in the build, and `--dart-sdk` names
+  them.
+
+| Review job, #48 | Before (agent `b2-code`) | After (agent `dart-start`) |
+|---|---|---|
+| Installing Dart, then the agent | 25 s, 1 s | none (the build: 0.3 s) |
+| The Review step | 19 s | 13 s |
+| The code of the agent, in it | 3.1 s | 1.4 s |
+| The model, in it | 8.5 s | 10.0 s |
+| Writing the review | 9 s | 1.8 s |
+| The whole job | 1 min 0 s | 26 s |
+
+The rest of the job is now mostly the answer of the model, which depends on
+the provider.
