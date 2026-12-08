@@ -167,6 +167,7 @@ typedef _Owned = ({
   int lineOf(int offset) => lineInfo.getLocation(offset).lineNumber;
   final List<Undisposed> list = <Undisposed>[];
   bool owns = false;
+  final Set<String> prefixes = importPrefixes(result.unit);
   for (final ClassDeclaration c
       in result.unit.declarations.whereType<ClassDeclaration>()) {
     final ClassBody body = c.body;
@@ -181,37 +182,8 @@ typedef _Owned = ({
             v.name.lexeme: lineOf(v.offset),
     };
 
-    (String, String)? created(Expression? e) {
-      String? type;
-      String constructor = '';
-      if (e is InstanceCreationExpression) {
-        final NamedType named = e.constructorName.type;
-        final String? prefix = named.importPrefix?.name.lexeme;
-        // With no types, `const AsyncSnapshot.nothing()` reads as a type
-        // `nothing` with a prefix `AsyncSnapshot`.
-        if (prefix != null &&
-            _isTypeName(prefix) &&
-            e.constructorName.name == null) {
-          type = prefix;
-          constructor = named.name.lexeme;
-        } else {
-          type = named.name.lexeme;
-          constructor = e.constructorName.name?.name ?? '';
-        }
-      } else if (e is MethodInvocation) {
-        final Expression? target = e.target;
-        if (target == null && _isTypeName(e.methodName.name)) {
-          type = e.methodName.name;
-        } else if (target is SimpleIdentifier && _isTypeName(target.name)) {
-          type = target.name;
-          constructor = e.methodName.name;
-        }
-      }
-      if (type == null || !types.isConstructor(type, constructor, location)) {
-        return null;
-      }
-      return (type, constructor);
-    }
+    (String, String)? created(Expression? e) =>
+        createdType(e, prefixes: prefixes, types: types, location: location);
 
     final List<_Owned> owned = <_Owned>[];
     for (final ClassMember m in body.members) {
@@ -410,6 +382,68 @@ typedef _Owned = ({
     }
   }
   return (list: list, owns: owns);
+}
+
+/// The import prefixes of [unit]: `raw` in `import 'raw.dart' as raw;`.
+Set<String> importPrefixes(CompilationUnit unit) => <String>{
+  for (final ImportDirective i in unit.directives.whereType<ImportDirective>())
+    ?i.prefix?.name,
+};
+
+/// The type and the constructor that [e] calls when it creates an object:
+/// `('TextEditingController', '')`, `('Timer', 'periodic')`, or
+/// `('raw.Image', '')` through the import prefix `raw`. Null when [e] does
+/// not create an object, such as `Theme.of(context)`. [location] is the
+/// file of [e], which [types] reads.
+(String, String)? createdType(
+  Expression? e, {
+  required Set<String> prefixes,
+  required TypeIndex types,
+  required String location,
+}) {
+  String? type;
+  String constructor = '';
+  if (e is InstanceCreationExpression) {
+    final NamedType named = e.constructorName.type;
+    final String? prefix = named.importPrefix?.name.lexeme;
+    // With no types, `const AsyncSnapshot.nothing()` reads as a type
+    // `nothing` with a prefix `AsyncSnapshot`.
+    if (prefix != null &&
+        _isTypeName(prefix) &&
+        e.constructorName.name == null) {
+      type = prefix;
+      constructor = named.name.lexeme;
+    } else if (prefix != null && prefixes.contains(prefix)) {
+      type = '$prefix.${named.name.lexeme}';
+      constructor = e.constructorName.name?.name ?? '';
+    } else {
+      type = named.name.lexeme;
+      constructor = e.constructorName.name?.name ?? '';
+    }
+  } else if (e is MethodInvocation) {
+    final Expression? target = e.target;
+    if (target == null && _isTypeName(e.methodName.name)) {
+      type = e.methodName.name;
+    } else if (target is SimpleIdentifier && _isTypeName(target.name)) {
+      type = target.name;
+      constructor = e.methodName.name;
+    } else if (target is SimpleIdentifier &&
+        prefixes.contains(target.name) &&
+        _isTypeName(e.methodName.name)) {
+      // `raw.Image()`.
+      type = '${target.name}.${e.methodName.name}';
+    } else if (target is PrefixedIdentifier &&
+        prefixes.contains(target.prefix.name) &&
+        _isTypeName(target.identifier.name)) {
+      // `raw.Image.named()`.
+      type = '${target.prefix.name}.${target.identifier.name}';
+      constructor = e.methodName.name;
+    }
+  }
+  if (type == null || !types.isConstructor(type, constructor, location)) {
+    return null;
+  }
+  return (type, constructor);
 }
 
 bool _isTypeName(String name) => RegExp(r'^[A-Z][a-z]').hasMatch(name);

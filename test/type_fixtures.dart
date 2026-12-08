@@ -28,9 +28,24 @@ class TypeFixtures {
 class Object {}
 class Duration { const Duration({int seconds = 0}); }
 class List<E> { factory List.of(Iterable<E> items) => throw 0; }
+abstract interface class Sink<T> { void add(T data); void close(); }
 ''',
       'dart/lib/async/async.dart':
-          "part 'timer.dart';\nclass Completer<T> {}\n",
+          "part 'timer.dart';\npart 'stream.dart';\nclass Completer<T> {}\n",
+      'dart/lib/async/stream.dart': '''
+part of 'async.dart';
+abstract class Stream<T> {
+  factory Stream.periodic(Duration d) => throw 0;
+  StreamSubscription<T> listen(void Function(T)? onData, {bool? cancelOnError});
+}
+abstract interface class StreamSubscription<T> { Future<void> cancel(); }
+abstract interface class EventSink<T> implements Sink<T> {}
+abstract interface class StreamSink<S> implements EventSink<S> {}
+abstract interface class StreamController<T> implements StreamSink<T> {
+  factory StreamController() => throw 0;
+  Stream<T> get stream;
+}
+''',
       'dart/lib/async/timer.dart': '''
 part of 'async.dart';
 abstract interface class Timer {
@@ -70,6 +85,32 @@ abstract class State<T> {
   void dispose() {}
 }
 class GlobalKey<T> { GlobalKey(); }
+class Image extends StatefulWidget { Image(); }
+abstract class BuildContext {}
+class SizedBox extends StatelessWidget { const SizedBox(); }
+class Text extends StatelessWidget { Text(String data); }
+class TextField extends StatefulWidget {
+  TextField({Object? controller, Object? focusNode});
+}
+class Column extends StatelessWidget {
+  Column({List<Widget> children = const <Widget>[]});
+}
+class ElevatedButton extends StatelessWidget {
+  ElevatedButton({Object? onPressed, Widget? child});
+}
+class Builder extends StatelessWidget { Builder({required Object builder}); }
+class ListView extends StatelessWidget {
+  ListView.builder({required Object itemBuilder, int? itemCount});
+}
+class Navigator { static void push(Object context, Object route) {} }
+class MaterialPageRoute { MaterialPageRoute({Object? builder}); void dispose() {} }
+class TextSpan { TextSpan({String? text, Object? recognizer}); }
+class RichText extends StatelessWidget { RichText({Object? text}); }
+class TapGestureRecognizer {
+  TapGestureRecognizer();
+  void Function()? onTap;
+  void dispose() {}
+}
 mixin SingleTickerProviderStateMixin<T> on State<T> {}
 mixin TickerProviderStateMixin<T> on State<T> {}
 ''',

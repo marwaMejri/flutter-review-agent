@@ -261,6 +261,28 @@ packages:
     expect(types.missing, isEmpty);
   });
 
+  test('reads a type with an import prefix only through that prefix', () {
+    final TypeIndex types = fixtures.index(<String, String>{
+      'lib/raw.dart': 'class Image { Image(); void dispose() {} }',
+      'lib/a.dart':
+          "import 'package:flutter/widgets.dart';\n"
+          "import 'raw.dart' as raw;\n"
+          'class Frame extends raw.Image {}',
+    });
+    const String a = 'project:lib/a.dart';
+    expect(types.classInfo('raw.Image', a).methods, contains('dispose'));
+    expect(types.classInfo('raw.Image', a).chain, <String>['Image']);
+    expect(types.classInfo('Image', a).methods, isNot(contains('dispose')));
+    expect(types.classInfo('Image', a).chain, <String>[
+      'Image',
+      'StatefulWidget',
+      'Widget',
+    ]);
+    expect(types.classInfo('Frame', a).methods, contains('dispose'));
+    expect(types.classInfo('other.Image', a).unknown, isNotNull);
+    expect(types.isConstructor('raw.Image', '', a), isTrue);
+  });
+
   test('tells a constructor from a static method', () {
     final TypeIndex types = fixtures.index(<String, String>{
       'lib/a.dart':

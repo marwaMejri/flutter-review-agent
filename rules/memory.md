@@ -6,19 +6,66 @@ These rules target leaks.
 
 ## B2. A resource created in `build()`
 
-- **Check:** `build()` methods.
-- **Flag when:** `build()` creates an object whose class has a `dispose()`,
-  `close()` or `cancel()` method, such as a `TextEditingController`,
-  `ScrollController`, `AnimationController`, `FocusNode` or
-  `StreamController`, or starts a subscription with `stream.listen(...)`.
-- **Do not flag when:** the object is created in `initState` (or a field
-  initializer of the `State`) and only used in `build()`.
+- **Check:** the `build(BuildContext ...)` of a widget or a `State`, and the
+  methods of the same class that it calls while it builds.
+- **Flag when:** while it builds, `build()` creates an object to release:
+  - its class has a `dispose()` method, such as a `TextEditingController`,
+    `ScrollController`, `AnimationController`, `FocusNode`, `OverlayEntry`, or
+    the `TapGestureRecognizer` of a `TextSpan`;
+  - it is a `Sink` with `close()`, such as a `StreamController`;
+  - it is a `Timer`;
+  - or `build()` starts a subscription with `stream.listen(...)`.
+  It also counts in a `builder` (`builder:`, `itemBuilder:`) and in
+  `items.map(...)`: they run during the build.
+- **Do not flag when:**
+  - the object is created once: in `initState`, in a field initializer, or
+    with `??=` (MEM1 checks that it is disposed);
+  - it is created in a callback that runs later, such as `onPressed` or
+    `onChanged`, also in a builder inside that callback;
+  - a function gives it to its caller, which owns it: `create: (_) =>
+    Model()` of `provider`, `useMemoized(() => ...)`;
+  - it is `const`: it is created once, when the program compiles;
+  - `build()` releases it itself;
+  - the `listen` is not `Stream.listen`, such as `ref.listen(provider, ...)`
+    of Riverpod;
+  - the `build()` has no `BuildContext`, such as the `build()` of a Riverpod
+    `Notifier`;
+  - it was already created in the same method before the pull request.
 - **Decide:**
-  1. Does `build()` create an object whose class has a `dispose()`, `close()` or
-     `cancel()` method (a `TextEditingController`, a `ScrollController`, an
-     `AnimationController`, a `FocusNode`, a `StreamController`), or call
-     `.listen(`? An object created in `initState` or in a field, and only used
-     in `build()`, answers no. If yes, flag. If no, do not flag.
+  1. Is the object created each time `build()` runs: not in a callback such
+     as `onPressed`, not once with `??=` or in `initState`, not returned by a
+     function to its caller? If no, do not flag. If yes, go to step 2.
+  2. Does its class have a `dispose()` method, or is it a `Sink` with
+     `close()`, a `Timer`, or a `stream.listen(...)`? If no, do not flag. If
+     yes, go to step 3.
+  3. Is it given to an object that keeps it and releases it (such as a route
+     given to `Navigator.push`), or released in `build()`? If yes, do not
+     flag. If no, flag.
+- **How the agent checks it:** with the Dart analyzer. The model gets
+  the rule only for what the code cannot decide, and its remarks are kept on
+  those lines only.
+  - What runs during the build: the code of `build()`, of its builders, of
+    the functions given to `map`, `where`, `forEach` and the like, and of
+    the methods of the class that it calls. A function given to an
+    argument named `on...` runs later, and is skipped with all it holds.
+  - The type: the agent reads the code of the class, then of its parents,
+    as for MEM1 (project, Flutter SDK, Dart SDK, packages of pub.dev at the
+    version of the `pubspec.lock`). Nothing is listed by hand.
+  - Not decided, and sent to the model:
+    - a type that cannot be read, unless the object is where Flutter takes
+      a widget (`child:`, `children:`, a `<Widget>[...]`), and a widget has
+      no `dispose()`; or unless it is returned, set with `??=` or released;
+    - an object given to a method (not to a constructor), which may keep
+      it, such as `Navigator.push(context, route)`;
+    - an object set in a field with `=`;
+    - an object created in a function that may not run during the build (a
+      local function, `Future.delayed(..., () => ...)`);
+    - a `listen` on a stream whose type the code does not read
+      (`widget.stream.listen(...)`).
+  - Only the methods that the pull request changes, or now calls from
+    `build()`, are read: the others make the same objects as before it.
+  - The remark goes on the line that creates the object or, when the diff
+    does not show it, on the call that leads to it from `build()`.
 - **Bad:**
 
   ```dart
@@ -46,10 +93,10 @@ These rules target leaks.
 
 - **Why:** `build()` can run many times. A new controller each time loses the
   user's input and is never disposed.
-- **Source:** [StatefulWidget, Performance considerations](https://api.flutter.dev/flutter/widgets/StatefulWidget-class.html#performance-considerations) (resources allocated in `initState` and disposed of in `dispose`), [State.dispose](https://api.flutter.dev/flutter/widgets/State/dispose.html) ("Subclasses should override this method to release any resources retained by this object") and [TextEditingController](https://api.flutter.dev/flutter/widgets/TextEditingController-class.html) ("Remember to dispose of the TextEditingController when it is no longer needed")
+- **Source:** [StatefulWidget, Performance considerations](https://api.flutter.dev/flutter/widgets/StatefulWidget-class.html#performance-considerations) (resources allocated in `initState` and disposed of in `dispose`), [State.dispose](https://api.flutter.dev/flutter/widgets/State/dispose.html) ("Subclasses should override this method to release any resources retained by this object"), [TextEditingController](https://api.flutter.dev/flutter/widgets/TextEditingController-class.html) ("Remember to dispose of the TextEditingController when it is no longer needed") and [TextSpan.recognizer](https://api.flutter.dev/flutter/painting/TextSpan/recognizer.html) ("The code that owns the GestureRecognizer object must call GestureRecognizer.dispose")
 - **Level:** issue
 - **Remark line:** in `build()`, or in a method that a `build()` calls
-- **Triggers:** `Controller(`, `Controller<`, `StreamController.broadcast(`, `FocusNode(`, `FocusScopeNode(`, `ValueNotifier(`, `ValueNotifier<`, `Timer(`, `Timer.periodic(`, `Subscription`, `.listen(`
+- **Checked by:** the code of the agent
 
 ## MEM1. An object with `dispose()` that is never disposed
 

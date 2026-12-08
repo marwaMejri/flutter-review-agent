@@ -289,6 +289,18 @@ class _AState extends State<A> {
 }
 ''',
   ),
+  (
+    'a type read through an import prefix',
+    '''
+${_h}import 'raw.dart' as raw;
+class _AState extends State<A> {
+  final _raw = raw.Image(); //<
+  final _rawNew = new raw.Image(); //<
+  final _widget = Image();
+  Widget build(BuildContext context) => const SizedBox();
+}
+''',
+  ),
   // ---- undecided ----
   (
     'a helper outside the class',
@@ -343,7 +355,10 @@ void main() {
       files: parseDiff(diff),
       deleted: parseDeletedFiles(diff),
       sources: files,
-      types: fixtures.index(files),
+      types: fixtures.index(<String, String>{
+        ...files,
+        'lib/raw.dart': 'class Image { Image(); void dispose() {} }',
+      }),
     );
   }
 

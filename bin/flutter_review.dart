@@ -25,14 +25,14 @@ Future<void> main(List<String> arguments) async {
       'flutter',
       help:
           'A Flutter SDK, or a checkout of the flutter repository, where the '
-          'code of the Flutter types is read (MEM1). Default: FLUTTER_ROOT, '
+          'code of the Flutter types is read (MEM1, B2). Default: FLUTTER_ROOT, '
           'or the flutter command.',
     )
     ..addOption(
       'packages-cache',
       help:
           'Folder where the packages of pub.dev that the pub cache does not '
-          'hold are downloaded, to read their types (MEM1). Without it, '
+          'hold are downloaded, to read their types (MEM1, B2). Without it, '
           'nothing is downloaded.',
     )
     ..addOption(

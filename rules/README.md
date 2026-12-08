@@ -77,7 +77,9 @@ Every rule has the same parts:
   P5 applies when a changed file of the app has a list widget that builds
   every child of a collection known only when the app runs. MEM1 applies
   when a class of a changed file of the app creates an object with a
-  `dispose()` (or a `Timer.periodic`). A rule like MEM1, whose check can
+  `dispose()` (or a `Timer.periodic`). B2 applies when a `build()` of a
+  changed file of the app creates an object to release, or one whose type it
+  cannot read. A rule like MEM1 or B2, whose check can
   leave a case undecided (a type it cannot read), also keeps its
   **Decide**: the model gets the rule for these cases only, and its remarks
   are kept on their lines only.

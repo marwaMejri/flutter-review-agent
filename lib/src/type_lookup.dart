@@ -395,13 +395,18 @@ class TypeIndex {
     if (unit == null) {
       return null;
     }
+    // A part is parsed only when a quick read shows a declaration of the
+    // name: `dart:async` has twenty parts.
     final List<(String, CompilationUnit)> files = <(String, CompilationUnit)>[
       (location, unit),
       for (final PartDirective part
           in unit.directives.whereType<PartDirective>())
         if (_resolve(part.uri.stringValue ?? '', location)
             case final String path)
-          if (_unit(path) case final CompilationUnit partUnit) (path, partUnit),
+          if (_units.containsKey(path) ||
+              (_outline(path)?.names.contains(name) ?? false))
+            if (_unit(path) case final CompilationUnit partUnit)
+              (path, partUnit),
     ];
     for (final (String file, CompilationUnit code) in files) {
       for (final CompilationUnitMember declaration in code.declarations) {
@@ -458,11 +463,17 @@ class TypeIndex {
   final Map<String, Map<String, (_Declaration?, Set<String>)>> _visible =
       <String, Map<String, (_Declaration?, Set<String>)>>{};
 
+  /// [name] may carry an import prefix, as in `ui.Image`: then only the
+  /// imports with that prefix are searched. Without a prefix, imports
+  /// with a prefix are not searched.
   _Declaration? _search(String name, String location, Set<String> unread) {
     final CompilationUnit? unit = _unit(location);
     if (unit == null) {
       return null;
     }
+    final int dot = name.indexOf('.');
+    final String? prefix = dot < 0 ? null : name.substring(0, dot);
+    name = name.substring(dot + 1);
     String library = location;
     final PartOfDirective? partOf = unit.directives
         .whereType<PartOfDirective>()
@@ -471,12 +482,14 @@ class TypeIndex {
       library = _resolve(uri, location) ?? location;
     }
     final Set<String> seen = <String>{};
-    if (_inLibrary(name, library, seen, unread) case final _Declaration d) {
-      return d;
+    if (prefix == null) {
+      if (_inLibrary(name, library, seen, unread) case final _Declaration d) {
+        return d;
+      }
     }
     for (final ImportDirective import
         in (_unit(library) ?? unit).directives.whereType<ImportDirective>()) {
-      if (!_shows(import.combinators, name)) {
+      if (import.prefix?.name != prefix || !_shows(import.combinators, name)) {
         continue;
       }
       final String uri = import.uri.stringValue ?? '';
@@ -489,15 +502,19 @@ class TypeIndex {
         return d;
       }
     }
-    if (_resolve('dart:core', location) case final String core) {
-      return _inLibrary(name, core, seen, unread);
+    if (prefix == null) {
+      if (_resolve('dart:core', location) case final String core) {
+        return _inLibrary(name, core, seen, unread);
+      }
     }
     return null;
   }
 
-  /// The class [name] as the file at [location] sees it.
+  /// The class [name] as the file at [location] sees it. [name] may carry
+  /// an import prefix, as in `ui.Image`.
   ClassInfo classInfo(String name, String location, [Set<String>? seen]) {
     seen ??= <String>{};
+    final String bare = name.substring(name.indexOf('.') + 1);
     final Set<String> unread = <String>{};
     final _Declaration? found = _visibleFrom(name, location, unread);
     if (found == null) {
@@ -514,7 +531,7 @@ class TypeIndex {
       }
       return (
         location: null,
-        chain: <String>[name],
+        chain: <String>[bare],
         methods: <String>{},
         unknown: unread.isEmpty
             ? '`$name` is not found'
@@ -522,14 +539,14 @@ class TypeIndex {
       );
     }
     final (String file, CompilationUnitMember declaration) = found;
-    final String key = '$file#$name';
-    if (_infos[file]?[name] case final ClassInfo info) {
+    final String key = '$file#$bare';
+    if (_infos[file]?[bare] case final ClassInfo info) {
       return info;
     }
     if (!seen.add(key)) {
       return (
         location: file,
-        chain: <String>[name],
+        chain: <String>[bare],
         methods: <String>{},
         unknown: null,
       );
@@ -540,7 +557,8 @@ class TypeIndex {
       case ClassDeclaration(:final ClassBody body):
         members = body is BlockClassBody ? body.members : <ClassMember>[];
         parents = <String>[
-          ?declaration.extendsClause?.superclass.name.lexeme,
+          if (declaration.extendsClause?.superclass case final NamedType t)
+            _typeName(t),
           ...?declaration.withClause?.mixinTypes.map(_typeName),
           ...?declaration.implementsClause?.interfaces.map(_typeName),
         ];
@@ -551,15 +569,15 @@ class TypeIndex {
           ...?declaration.implementsClause?.interfaces.map(_typeName),
         ];
       case GenericTypeAlias(:final TypeAnnotation type) when type is NamedType:
-        return (_infos[file] ??= <String, ClassInfo>{})[name] = classInfo(
-          type.name.lexeme,
+        return (_infos[file] ??= <String, ClassInfo>{})[bare] = classInfo(
+          _typeName(type),
           file,
           seen,
         );
       default:
         break;
     }
-    final List<String> chain = <String>[name];
+    final List<String> chain = <String>[bare];
     final Set<String> methods = <String>{
       for (final ClassMember member in members)
         if (member is MethodDeclaration && !member.isStatic) member.name.lexeme,
@@ -571,7 +589,7 @@ class TypeIndex {
       methods.addAll(info.methods);
       unknown ??= info.unknown;
     }
-    return (_infos[file] ??= <String, ClassInfo>{})[name] = (
+    return (_infos[file] ??= <String, ClassInfo>{})[bare] = (
       location: file,
       chain: chain,
       methods: methods,
@@ -747,7 +765,13 @@ Map<String, _Locked> _parseLock(String text, String root) {
   return packages;
 }
 
-String _typeName(NamedType type) => type.name.lexeme;
+/// The name of [type] as written, with its import prefix if any:
+/// `ui.Image`.
+String _typeName(NamedType type) => switch (type.importPrefix) {
+  final ImportPrefixReference prefix =>
+    '${prefix.name.lexeme}.${type.name.lexeme}',
+  null => type.name.lexeme,
+};
 
 final RegExp _exportOrPart = RegExp(r'^\s*(export|part)\s', multiLine: true);
 

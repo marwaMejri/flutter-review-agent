@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:convert';
 
 import 'package:flutter_review/flutter_review.dart';
@@ -1331,6 +1332,51 @@ class _AState extends State<A> {
       expect(result.accepted.single.rule, 'MEM1');
       expect(result.accepted.single.line, 3);
     });
+
+    test(
+      'decides B2 and MEM1 with the rules of memory.md, with no model',
+      () async {
+        int requests = 0;
+        const String form = """
+import 'package:flutter/material.dart';
+class _FormState extends State<Form> {
+  final FocusNode _focus = FocusNode();
+  Widget build(BuildContext context) {
+    final TextEditingController name = TextEditingController();
+    return TextField(controller: name, focusNode: _focus);
+  }
+}""";
+        final List<Rule> memory = parseRules(
+          File('rules/memory.md').readAsStringSync(),
+        ).where((Rule r) => r.id == 'B2' || r.id == 'MEM1').toList();
+        final ReviewResult result = await review(
+          diff: diffOf(form),
+          rules: memory,
+          client: ModelClient(
+            provider: 'test-provider',
+            baseUrl: 'https://example.com/v1/',
+            models: <String>['test-model'],
+            apiKey: 'test-key',
+            httpClient: MockClient((http.Request request) async {
+              requests++;
+              return http.Response('{}', 500);
+            }),
+          ),
+          readSource: (String path) => switch (path) {
+            'lib/a.dart' => form,
+            'pubspec.lock' => TypeFixtures.lock,
+            _ => null,
+          },
+          typeSources: types.sources(),
+        );
+
+        expect(requests, 0);
+        expect(result.codeRules, containsAll(<String>['B2', 'MEM1']));
+        expect(<String>[
+          for (final Finding f in result.accepted) '${f.rule}:${f.line}',
+        ], unorderedEquals(<String>['MEM1:3', 'B2:5']));
+      },
+    );
 
     test('refuses MEM3 on the line of a MEM1 decided by the code', () async {
       const String clock = """

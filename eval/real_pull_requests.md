@@ -2604,3 +2604,120 @@ Errors found by these runs, and fixed before the numbers above:
 - In the first comparison, the copies of the mined pull requests held only
   the files with a list or a builder: every changed file was fetched again,
   and the comparison run again on them.
+
+## v1.1, step 5: B2 decided by the code of the agent
+
+B2 is no longer decided by the model. The agent reads each
+`build(BuildContext ...)` with the Dart analyzer, with the methods of the
+class that it calls while it builds, and the type of each object created
+there, as for MEM1 (`lib/src/build_resources.dart`). An object to release
+is one whose type has a `dispose()`, a `Sink` with `close()`, a `Timer` of
+`dart:async`, or a `listen` on a `Stream`. Nothing is listed by hand. What
+the code cannot decide goes to the model, and its remarks are kept on those
+lines only. In v1, B2 was sent to the model only when an added line held a
+word of its triggers (`Controller(`, `FocusNode(`, `.listen(`...).
+
+What changed from v1:
+
+- A resource with no word of the triggers is checked, such as the
+  `TapGestureRecognizer` of a `TextSpan` ("The code that owns the
+  GestureRecognizer object must call GestureRecognizer.dispose",
+  TextSpan.recognizer) or an `OverlayEntry`. In v1, each missing word was
+  found by a miss, then added (`Controller<` after
+  `limits/stream-controller`).
+- A `listen` that is not `Stream.listen` is not B2: `ref.listen(provider,
+  ...)` of Riverpod takes two arguments. The `build()` of a Riverpod
+  `Notifier` has no `BuildContext`: not B2. In v1, `.listen(` sent B2 for
+  each of them.
+- What runs later is skipped: a function given to an argument named `on...`
+  (`onPressed`), with what it holds. What runs during the build counts: a
+  `builder`, `items.map(...)`, a method of the class that `build()` calls.
+- No remark for an object that a function returns to its caller
+  (`create: (_) => Model()`), created once with `??=`, `const`, or released
+  in `build()`.
+- Only what the pull request makes: an object that the same method created
+  before it, in any file of the pull request, is not flagged.
+
+Measured with no model:
+
+| Set | Remarks expected | Result |
+|---|---|---|
+| 20 synthetic cases and 2 diff cases (`test/build_resources_test.dart`) | a remark on the lines marked, the model for the lines marked as such | as expected |
+| `eval/cases` (55 cases) | B2-flag line 11; no B2 elsewhere | as expected |
+| The branches of the example app (46) | #7, #23 line 28, #25, #29 lines 21 and 22, `limits/stream-controller` line 11; no B2 elsewhere | as expected |
+| The 50 real pull requests, each read at its commit | none known (v1 made no B2 remark on them) | no remark |
+| 521 merged pull requests mined since 2025 | not known before the run | 7 remarks on 7 pull requests, each one read in the code: all are objects created in `build()` and never released (fluffychat `TextEditingController`, `ScrollController` of a code block, `TapGestureRecognizer`, `OverlayEntry` given to `Overlay(initialEntries:)`, which "are only used when the OverlayState is initialized"; lichess `AlwaysDisabledFocusNode`, `TapGestureRecognizer`; samples `ScrollController`) |
+
+Three of these 7 (the two `TapGestureRecognizer` and the `OverlayEntry`)
+hold no word of the v1 triggers: v1 sent B2 for them only when another
+added line of the pull request held one.
+
+Left to the model on the mined set: 3 lines for the reasons of the code (a
+controller given to `add()`, a controller and a `Timer` set in a field with
+`=`). The other lines left to the model in this run (101 pull requests,
+839 lines) are types that this measurement could not read: 448 packages of
+the locks
+are not in its pub cache (it has no access to pub.dev), and the project is
+read at its current commit, not at the commit of each pull request. In the
+Action, the packages are downloaded and the project is the one of the pull
+request.
+
+Time of the code of the agent, measured on the same machine (2 cores) on 41
+of these pull requests, B2 and MEM1 sharing the types they read: MEM1 alone
+27.0 s, MEM1 and B2 55.1 s, so B2 adds 0.7 s per pull request. Most of it
+is the parsing of the files of Flutter that declare the widgets created in
+`build()`.
+
+Errors found by these runs, and fixed before the numbers above:
+
+- An import prefix was not read: `raw.Image()` was taken for the `Image` of
+  the other imports, and `lk.BaseKeyProvider(...)` for no object. MEM1 had
+  the same error. Fixed in the lookup of the types; MEM1 on the 521 pull
+  requests: the same remarks, and `lk.BaseKeyProvider` now left to the
+  model (its package is not in the cache of this measurement).
+- A `const` object of a type that cannot be read was sent to the model: a
+  `const` object is created once, when the program compiles, and is now
+  skipped.
+- A method that the pull request starts to call from `build()` got its
+  remark on a line that the diff does not show, which GitHub refuses: the
+  remark now goes on the call.
+- The time: the methods that the pull request does not change are no
+  longer read (they make the same objects before and after it), and a part
+  of a library (`dart:async` has twenty) is parsed only when a quick read
+  shows the name. Whole run: 947 s for B2, from 1,194 s; MEM1 478 s, from
+  571 s; the same remarks. One line left to the model moved from one class
+  `_BottomBar` of lichess to another one of the same name, in another file:
+  a widget that this measurement cannot read. An object is now matched with
+  the code before the pull request in its own file first, then in the
+  others (code moved).
+- A widget whose type cannot be read went to the model: in the evaluation,
+  which holds only the changed files, `ReleaseTile(...)` of P3-ok, and in a
+  project, every widget of a git or private package. An object where
+  Flutter takes a widget (`child:`, `children:`, a `<Widget>[...]`) is a
+  widget, and a widget has no `dispose()`: it no longer goes to the model,
+  nor an object that is returned, set with `??=` or released. On the 521
+  pull requests, lines left to the model: 839, from 2,716; the same
+  remarks.
+
+Compared with v1.1 before this step (`d5aba1c`), with the model
+(`gemini-3.5-flash-lite`, the 54 cases of `eval/cases`, both the same day):
+
+| | Before (B2 by the model) | B2 by the code |
+|---|---|---|
+| Cases as expected | 51 | 49 |
+| The B2 and MEM1 cases | as expected | as expected; B2-flag found by the code, B2 not sent |
+| P2-flag | P2 missed | as expected |
+| P1-flag | as expected | P1 missed: the same request (2,829 tokens, the same rules), another answer |
+| M2-ok-minor | as expected | a false M2: the same request (3,399 tokens), another answer |
+| P3-ok | as expected | a false T3 on line 24, where B2 was sent for `ReleaseTile(...)`: the request changed. Fixed by the change above: no B2 is sent in this case now |
+
+Two of the differences come from the model alone: the same request got
+another answer. With the change above, no line of the 54 cases goes to the
+model for B2.
+
+Time of the code of the agent in this evaluation, on a Windows laptop: the
+median per case went from 0.05 s to 3.4 s (the waits for the quota of the
+provider are left out). Before, the types were read for MEM1 only, which
+rarely needs them; B2 reads the type of each object created in `build()`.
+On the 2-core Linux machine of the measures above: 0.85 s per case. The
+time on GitHub is measured next.

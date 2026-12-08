@@ -13,7 +13,8 @@ import 'src/type_lookup.dart';
 
 export 'src/builders.dart';
 export 'src/code_rules.dart';
-export 'src/disposal.dart';
+export 'src/build_resources.dart';
+export 'src/disposal.dart' show Undisposed, undisposedObjects;
 export 'src/lists.dart';
 export 'src/changes.dart';
 export 'src/config.dart';
