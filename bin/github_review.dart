@@ -9,7 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
-import 'package:flutter_review/flutter_review.dart';
+import 'package:flutter_review/github.dart';
 
 Future<void> main(List<String> arguments) async {
   final ArgResults options;

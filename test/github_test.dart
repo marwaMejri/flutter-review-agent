@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_review/flutter_review.dart';
 import 'package:http/http.dart' as http;
@@ -25,7 +26,42 @@ final Map<String, Object?> result = <String, Object?>{
   ],
 };
 
+/// The libraries that [path] loads, by following its imports and exports in
+/// this package: `package:analyzer/...` for a library of another package.
+Set<String> _loaded(String path, [Set<String>? seen]) {
+  seen ??= <String>{};
+  if (!seen.add(path) || !File(path).existsSync()) {
+    return seen;
+  }
+  final String folder = File(path).parent.path;
+  for (final Match m in RegExp(
+    r"^(?:import|export)\s+'([^']+)'",
+    multiLine: true,
+  ).allMatches(File(path).readAsStringSync())) {
+    final String uri = m.group(1)!;
+    if (uri.startsWith('package:flutter_review/')) {
+      _loaded('lib/${uri.substring('package:flutter_review/'.length)}', seen);
+    } else if (uri.contains(':')) {
+      seen.add(uri);
+    } else {
+      _loaded('$folder/$uri', seen);
+    }
+  }
+  return seen;
+}
+
 void main() {
+  test('writes the review without loading the Dart analyzer', () {
+    // The last step of the Action starts Dart again: with the analyzer, it
+    // took 9 s to start.
+    final Set<String> loaded = _loaded('bin/github_review.dart');
+    expect(loaded, contains('lib/src/github.dart'));
+    expect(
+      loaded.where((String l) => l.startsWith('package:analyzer')),
+      isEmpty,
+    );
+  });
+
   test('quotes the convention of a CONVENTION remark', () {
     final String text = remarkText(<String, Object?>{
       'rule': 'CONVENTION',
