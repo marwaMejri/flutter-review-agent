@@ -2821,3 +2821,32 @@ Errors found by these runs, and fixed before the numbers above:
 Time of the code of the agent: on 41 of the mined pull requests, with MEM1
 and B2 sharing the types they read, MEM3 adds no time that the measure can
 tell apart (69 s with it, 75 s without, on the same machine).
+
+## v1.1: the same result on every run
+
+Measured on agent `mem3-code`, to check that the rules decided by the code
+give the same result each time, and to measure the others.
+
+**The code alone, twice, on the mined pull requests.** The five rules of
+the code (P5, P9, MEM1, B2, MEM3) ran twice on the same pull requests, in
+other processes and cut in other parts (2 parts, then 3), so that the
+caches and the order of the files change. On the 491 pull requests of both
+runs (the first run lost 30 when its machine restarted): 0 differences in
+the remarks (14 P5, 7 P9, 22 MEM1, 7 B2, 0 MEM3) and 0 in the lines left to
+the model.
+
+**The whole agent, 3 runs of the 54 cases of `eval/cases`**
+(`gemini-3.5-flash-lite`, `--runs 3`):
+
+| | Cases with the same remarks in the 3 runs |
+|---|---|
+| The rules of the code (P5, P9, MEM1, B2, MEM3) | 54 out of 54, the 11 remarks on the same line each time |
+| The rules of the model | 42 out of 54 |
+| The rules of the model but T3 | 52 out of 54 |
+
+By rule of the model, the cases where the rule applies with the same
+remarks in the 3 runs: P1, P3, B4, B5, T4, M1, M3, M4 and MEM2 all of them;
+P2 4 out of 5 (P2-flag-toggle found once); M2 4 out of 5 (a false M2 on
+M2-ok-minor twice); T3 35 out of 46. Cases as expected in the 3 runs: 49 out
+of 54; P1-flag missed P1 in the 3 runs, and P3-flag had a false T3 in the 3
+runs.
