@@ -13,6 +13,7 @@ import 'src/type_lookup.dart';
 
 export 'src/builders.dart';
 export 'src/code_rules.dart';
+export 'src/context_closures.dart';
 export 'src/build_resources.dart';
 export 'src/disposal.dart' show Undisposed, undisposedObjects;
 export 'src/lists.dart';
@@ -453,11 +454,12 @@ Future<ReviewResult> review({
   }
 
   // A rule marked "Not on a line of" gives way to the other rule on the same
-  // line: an object created in build() is B2, never MEM1.
+  // line, also when the code of the agent decides both: an object created
+  // in build() is B2, never MEM1.
   final List<Finding> kept = <Finding>[];
   for (final Finding finding in accepted) {
     final List<String> others = <String>[
-      for (final Rule rule in sent)
+      for (final Rule rule in <Rule>{...sent, ...byCode})
         if (rule.id == finding.rule) ...rule.notOnLineOf,
     ];
     final Finding? other = accepted

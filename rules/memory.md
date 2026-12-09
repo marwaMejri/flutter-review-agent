@@ -249,13 +249,17 @@ These rules target leaks.
 ## MEM3. A long-lived closure that captures `context`
 
 - **Check:** closures that use `context` and are given to a stream
-  (`.listen(...)`), a `Timer`, a service, a singleton or a global object, for
-  example through `addListener`, `onMessage` or `register`.
+  (`.listen(...)`), a `Timer.periodic`, a service, a singleton or a global
+  object, for example through `addListener`, `onMessage` or `register`.
 - **Flag when:** the closure reads `context` (for example `Theme.of(context)`)
   and is registered on such an object.
 - **Do not flag when:**
   - the object is created and disposed by the same `State`: it does not
     outlive the widget;
+  - the closure is released in `dispose()`: the subscription is cancelled,
+    the listener removed, or `dispose()` ends what was given to the object
+    (`unbind`, `close()`). A measure in Dart shows the widget freed then;
+  - a one-shot `Timer`: it keeps the closure only until it runs;
   - the closure only lives as long as the widget: a callback given to a widget
     in `build()` (`onPressed:`, `onTap:`, `builder:`), or
     `WidgetsBinding.instance.addPostFrameCallback`, which runs once;
@@ -263,15 +267,53 @@ These rules target leaks.
     `use_build_context_synchronously` covers that.
 - **Decide:**
   1. Is a closure that reads `context` given to a stream (`.listen(...)`), a
-     `Timer`, a service, a singleton or a global object (for example through
-     `addListener`, `onMessage` or `register`)? Answer no for a callback given
-     to a widget (`onPressed:`, `onTap:`, `builder:`) and for
-     `addPostFrameCallback`. If yes, go to step 2. If no, do not flag.
+     `Timer.periodic`, a service, a singleton or a global object (for
+     example through `addListener`, `onMessage` or `register`)? Answer no for
+     a callback given to a widget (`onPressed:`, `onTap:`, `builder:`), for
+     `addPostFrameCallback` and for a one-shot `Timer`. If yes, go to step 2.
+     If no, do not flag.
   2. Is that object created and disposed by the same `State`: created in a
      field or in `initState` of this `State`, and disposed in its `dispose()`?
      An object read with `context.read`, `context.watch` or `Provider.of`, or
      received through the constructor, is not created by this `State`. If
-     yes, do not flag. If no, flag.
+     yes, do not flag. If no, go to step 3.
+  3. Does `dispose()` release the closure: cancel the subscription, remove
+     the listener with the same function, or call that object to end it
+     (`unbind`, `close()`)? If yes, do not flag. If no, flag.
+- **How the agent checks it:** with the Dart analyzer. The model gets
+  the rule only for what the code cannot decide, and its remarks are kept on
+  those lines only.
+  - The function: a closure that reads `context` (not one that takes its
+    own parameter named `context`), or a method of the class given by
+    name, such as `listen(_show)`, that reads it.
+  - Kept by: `stream.listen(f)` on a `Stream`, `Timer.periodic(d, f)` of
+    `dart:async`, `x.addListener(f)` on a `Listenable`: they keep the
+    function until it is cancelled or removed. A one-shot `Timer` keeps it
+    only until it runs.
+    For a method of the project, such as `syncService.onSynced(f)`, the
+    agent reads its code: it keeps the function when it puts it in a field
+    of its object (`_listeners.add(listener)`). The type of `x` is read
+    from the field, the variable or the parameter, a top-level variable of
+    the project, `widget` of a `State`, or a member of a type it reads
+    (`appMessages.stream`).
+  - No remark: the object belongs to the class or to the method (created
+    by it, such as its own `ScrollController`); the class releases the
+    function (`_sub.cancel()`, `_timer.cancel()`, a call on the same object
+    that gives it the same function again, such as
+    `removeListener(_onScroll)`, or a call on that object in `dispose()`,
+    such as `unbind(token)`); a `Future`, a collection, a stream that
+    is not listened to, a `BuildContext`: they keep no function for the life
+    of the app. A measure in Dart confirms it: once the subscription is
+    cancelled, the timer cancelled or the listener removed, the widget is
+    freed.
+  - Not decided, and sent to the model: a type that cannot be read; a
+    method of Flutter or of a package (`addPostFrameCallback` keeps the
+    function only until it calls it, which its code does not show); a
+    method of the project whose code gives the function to another one that
+    the code cannot follow, such as an abstract method. A call whose value
+    is used, such as `rows.map((r) => ...).toList()` or `async.when(...)` in
+    a widget, makes a value with the function and does not keep it: it is
+    not sent.
 - **Bad:**
 
   ```dart
@@ -289,5 +331,5 @@ These rules target leaks.
   widget, it keeps the context, and the widget tree behind it, in memory.
 - **Source:** [DevTools, Memory view](https://docs.flutter.dev/tools/devtools/memory) ("if the closure doesn't outlive the widget, it's ok to pass the context to the closure")
 - **Level:** issue
-- **Not on a line of:** MEM1
-- **Triggers:** `context`
+- **Not on a line of:** MEM1, B2
+- **Checked by:** the code of the agent

@@ -2,6 +2,7 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 
 import 'build_resources.dart';
+import 'context_closures.dart';
 import 'diff.dart';
 import 'disposal.dart';
 import 'findings.dart';
@@ -53,6 +54,12 @@ final Map<String, CodeCheck> codeChecks = <String, CodeCheck>{
   'P5': (CodeInput i) => _decided(longLists(i.files, i.sources, i.read)),
   'P9': (CodeInput i) => _decided(rebuiltSubtrees(i.files, i.sources, i.read)),
   'B2': (CodeInput i) => resourcesInBuild(
+    files: i.files,
+    deleted: i.deleted,
+    sources: i.sources,
+    types: i.types,
+  ),
+  'MEM3': (CodeInput i) => longLivedClosures(
     files: i.files,
     deleted: i.deleted,
     sources: i.sources,

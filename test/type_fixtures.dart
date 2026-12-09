@@ -27,7 +27,10 @@ class TypeFixtures {
       'dart/lib/core/core.dart': '''
 class Object {}
 class Duration { const Duration({int seconds = 0}); }
-class List<E> { factory List.of(Iterable<E> items) => throw 0; }
+abstract class Iterable<E> {}
+abstract class List<E> implements Iterable<E> {
+  factory List.of(Iterable<E> items) => throw 0;
+}
 abstract interface class Sink<T> { void add(T data); void close(); }
 ''',
       'dart/lib/async/async.dart':
@@ -43,6 +46,7 @@ abstract interface class EventSink<T> implements Sink<T> {}
 abstract interface class StreamSink<S> implements EventSink<S> {}
 abstract interface class StreamController<T> implements StreamSink<T> {
   factory StreamController() => throw 0;
+  factory StreamController.broadcast() => throw 0;
   Stream<T> get stream;
 }
 ''',
@@ -55,7 +59,11 @@ abstract interface class Timer {
 }
 ''',
       'pub/listen-1.0.1/lib/listen.dart': '''
-class ChangeNotifier {
+abstract class Listenable {
+  void addListener(void Function() f);
+  void removeListener(void Function() f);
+}
+class ChangeNotifier implements Listenable {
   void addListener(void Function() f) {}
   void removeListener(void Function() f) {}
   void dispose() {}
@@ -67,7 +75,7 @@ class ValueNotifier<T> extends ChangeNotifier {
 ''',
       'flutter/packages/flutter/pubspec.yaml':
           'name: flutter\ndependencies:\n  listen: ^1.0.1\n  meta: 1.17.0\n',
-      'flutter/packages/flutter/lib/foundation.dart': "export 'package:listen/listen.dart' show ChangeNotifier, ValueNotifier;",
+      'flutter/packages/flutter/lib/foundation.dart': "export 'package:listen/listen.dart' show ChangeNotifier, Listenable, ValueNotifier;",
       'flutter/packages/flutter/lib/material.dart':
           "export 'widgets.dart';\nexport 'src/material/tab_controller.dart';",
       'flutter/packages/flutter/lib/widgets.dart': '''
@@ -103,6 +111,10 @@ class ListView extends StatelessWidget {
   ListView.builder({required Object itemBuilder, int? itemCount});
 }
 class Navigator { static void push(Object context, Object route) {} }
+class WidgetsBinding {
+  static WidgetsBinding get instance => throw 0;
+  void addPostFrameCallback(void Function(Duration) f) {}
+}
 class MaterialPageRoute { MaterialPageRoute({Object? builder}); void dispose() {} }
 class TextSpan { TextSpan({String? text, Object? recognizer}); }
 class RichText extends StatelessWidget { RichText({Object? text}); }

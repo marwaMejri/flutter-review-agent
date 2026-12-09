@@ -382,14 +382,26 @@ class TypeIndex {
     String name,
     String location,
     Set<String> seen,
-    Set<String> unread,
-  ) {
+    Set<String> unread, {
+    bool variable = false,
+  }) {
     if (!seen.add(location)) {
       return null;
     }
-    // A file with no declaration of the class, that exports nothing and
-    // has no part, cannot declare it: no need to parse it.
-    if (!_units.containsKey(location)) {
+    if (variable) {
+      // A variable of the app, such as a service for the whole app: it is
+      // looked for in the project only, in the files that hold its name.
+      if (!location.startsWith('project:')) {
+        return null;
+      }
+      final String? text = _text(location);
+      if (text == null ||
+          (!text.contains(name) && !(_outline(location)?.links ?? false))) {
+        return null;
+      }
+    } else if (!_units.containsKey(location)) {
+      // A file with no declaration of the class, that exports nothing and
+      // has no part, cannot declare it: no need to parse it.
       final ({Set<String> names, bool links})? outline = _outline(location);
       if (outline != null && !outline.names.contains(name) && !outline.links) {
         return null;
@@ -407,13 +419,23 @@ class TypeIndex {
           in unit.directives.whereType<PartDirective>())
         if (_resolve(part.uri.stringValue ?? '', location)
             case final String path)
-          if (_units.containsKey(path) ||
+          if (variable ||
+              _units.containsKey(path) ||
               (_outline(path)?.names.contains(name) ?? false))
             if (_unit(path) case final CompilationUnit partUnit)
               (path, partUnit),
     ];
     for (final (String file, CompilationUnit code) in files) {
       for (final CompilationUnitMember declaration in code.declarations) {
+        if (variable) {
+          if (declaration is TopLevelVariableDeclaration &&
+              declaration.variables.variables.any(
+                (VariableDeclaration v) => v.name.lexeme == name,
+              )) {
+            return (file, declaration);
+          }
+          continue;
+        }
         final String? declared = switch (declaration) {
           ClassDeclaration() => declaration.namePart.typeName.lexeme,
           MixinDeclaration() => declaration.name.lexeme,
@@ -438,7 +460,8 @@ class TypeIndex {
         unread.add(uri);
         continue;
       }
-      if (_inLibrary(name, target, seen, unread) case final _Declaration d) {
+      if (_inLibrary(name, target, seen, unread, variable: variable)
+          case final _Declaration d) {
         return d;
       }
     }
@@ -470,7 +493,12 @@ class TypeIndex {
   /// [name] may carry an import prefix, as in `ui.Image`: then only the
   /// imports with that prefix are searched. Without a prefix, imports
   /// with a prefix are not searched.
-  _Declaration? _search(String name, String location, Set<String> unread) {
+  _Declaration? _search(
+    String name,
+    String location,
+    Set<String> unread, {
+    bool variable = false,
+  }) {
     final CompilationUnit? unit = _unit(location);
     if (unit == null) {
       return null;
@@ -487,7 +515,8 @@ class TypeIndex {
     }
     final Set<String> seen = <String>{};
     if (prefix == null) {
-      if (_inLibrary(name, library, seen, unread) case final _Declaration d) {
+      if (_inLibrary(name, library, seen, unread, variable: variable)
+          case final _Declaration d) {
         return d;
       }
     }
@@ -502,11 +531,12 @@ class TypeIndex {
         unread.add(uri);
         continue;
       }
-      if (_inLibrary(name, target, seen, unread) case final _Declaration d) {
+      if (_inLibrary(name, target, seen, unread, variable: variable)
+          case final _Declaration d) {
         return d;
       }
     }
-    if (prefix == null) {
+    if (prefix == null && !variable) {
       if (_resolve('dart:core', location) case final String core) {
         return _inLibrary(name, core, seen, unread);
       }
@@ -599,6 +629,163 @@ class TypeIndex {
       methods: methods,
       unknown: unknown,
     );
+  }
+
+  /// The declared type of the top-level variable [name] of the project, as
+  /// the file at [location] sees it, such as `StreamController` for
+  /// `final appMessages = StreamController<String>.broadcast();`, with the
+  /// file that declares it, from which the type is read. Null when it is not
+  /// found, or has no type that the code can read.
+  ({String type, String location})? variableType(String name, String location) {
+    final _Declaration? found = _search(
+      name,
+      location,
+      <String>{},
+      variable: true,
+    );
+    if (found case (
+      final String file,
+      final TopLevelVariableDeclaration declaration,
+    )) {
+      final VariableDeclarationList list = declaration.variables;
+      if (list.type case final NamedType type) {
+        return (type: _typeName(type), location: file);
+      }
+      for (final VariableDeclaration v in list.variables) {
+        if (v.name.lexeme != name) {
+          continue;
+        }
+        final String? created = switch (v.initializer) {
+          InstanceCreationExpression(:final ConstructorName constructorName) =>
+            _typeName(constructorName.type),
+          MethodInvocation(target: null, :final SimpleIdentifier methodName)
+              when RegExp(r'^[A-Z]').hasMatch(methodName.name) =>
+            methodName.name,
+          MethodInvocation(
+            target: SimpleIdentifier(:final String name),
+            :final SimpleIdentifier methodName,
+          )
+              when RegExp(r'^[A-Z]').hasMatch(name) &&
+                  isConstructor(name, methodName.name, file) =>
+            name,
+          _ => null,
+        };
+        if (created != null) {
+          return (type: created, location: file);
+        }
+      }
+    }
+    return null;
+  }
+
+  /// The member [name] (a field, a getter or a method) of the class [type],
+  /// as the file at [location] sees it, read in the class, then in its
+  /// parents, with the file that declares it. Null when it is not found.
+  ({ClassMember member, String location})? member(
+    String type,
+    String name,
+    String location, [
+    Set<String>? seen,
+  ]) {
+    seen ??= <String>{};
+    final _Declaration? found = _visibleFrom(type, location, <String>{});
+    if (found == null) {
+      return null;
+    }
+    final (String file, CompilationUnitMember declaration) = found;
+    if (!seen.add('$file#$type')) {
+      return null;
+    }
+    List<ClassMember> members = <ClassMember>[];
+    List<String> parents = <String>[];
+    switch (declaration) {
+      case ClassDeclaration(:final ClassBody body):
+        members = body is BlockClassBody ? body.members : <ClassMember>[];
+        parents = <String>[
+          if (declaration.extendsClause?.superclass case final NamedType t)
+            _typeName(t),
+          ...?declaration.withClause?.mixinTypes.map(_typeName),
+          ...?declaration.implementsClause?.interfaces.map(_typeName),
+        ];
+      case MixinDeclaration():
+        members = declaration.body.members;
+        parents = <String>[
+          ...?declaration.onClause?.superclassConstraints.map(_typeName),
+          ...?declaration.implementsClause?.interfaces.map(_typeName),
+        ];
+      case GenericTypeAlias(:final TypeAnnotation type) when type is NamedType:
+        return member(_typeName(type), name, file, seen);
+      case EnumDeclaration():
+        members = declaration.body.members;
+        parents = <String>[
+          ...?declaration.withClause?.mixinTypes.map(_typeName),
+          ...?declaration.implementsClause?.interfaces.map(_typeName),
+        ];
+      default:
+        return null;
+    }
+    for (final ClassMember m in members) {
+      final bool found = switch (m) {
+        FieldDeclaration() => m.fields.variables.any(
+          (VariableDeclaration v) => v.name.lexeme == name,
+        ),
+        MethodDeclaration() => m.name.lexeme == name && !m.isSetter,
+        _ => false,
+      };
+      if (found) {
+        return (member: m, location: file);
+      }
+    }
+    for (final String parent in parents) {
+      if (member(parent, name, file, seen) case final found?) {
+        return found;
+      }
+    }
+    return null;
+  }
+
+  /// The declared type of the field or getter [name] of the class [type],
+  /// or the return type of its method [name], with the file from which the
+  /// type is read: for `StreamController` and `stream`, `Stream`. Null when
+  /// it is not found, or is a type parameter such as `T`.
+  ({String type, String location})? memberType(
+    String type,
+    String name,
+    String location,
+  ) {
+    // An enum: `Side.values` is a `List`, `Side.white` a `Side`.
+    if (_visibleFrom(type, location, <String>{}) case (
+      final String file,
+      final EnumDeclaration e,
+    )) {
+      if (name == 'values') {
+        return (type: 'List', location: file);
+      }
+      if (e.body.constants.any(
+        (EnumConstantDeclaration c) => c.name.lexeme == name,
+      )) {
+        return (type: e.namePart.typeName.lexeme, location: file);
+      }
+    }
+    final ({ClassMember member, String location})? found = member(
+      type,
+      name,
+      location,
+    );
+    final TypeAnnotation? declared = switch (found?.member) {
+      final FieldDeclaration f => f.fields.type,
+      final MethodDeclaration m => m.returnType,
+      _ => null,
+    };
+    if (declared is! NamedType || found == null) {
+      return null;
+    }
+    final String typeName = _typeName(declared);
+    // A type parameter of the class or of the method: not a class.
+    if (classInfo(typeName, found.location).location == null) {
+      return null;
+    }
+    return (type: typeName, location: found.location);
   }
 
   /// Whether `type.name(...)`, or `type(...)` when [name] is empty, makes a

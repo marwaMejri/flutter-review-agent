@@ -119,14 +119,16 @@ Future<void> main(List<String> arguments) async {
     for (final EvalCase evalCase in cases) {
       final String diff = File('eval/cases/${evalCase.name}.diff')
           .readAsStringSync();
-      // The files of the case, and the lock of the example app that the
-      // cases come from: the agent reads the types of its packages (MEM1).
+      // The files of the case, and the pubspec and the lock of the example
+      // app that the cases come from: the agent reads the types of the app
+      // and of its packages (MEM1, B2, MEM3). A case that changes the
+      // pubspec has its own.
       String? readSource(String path) {
-        final File file = File(
-          path == 'pubspec.lock'
-              ? 'eval/pubspec.lock'
-              : 'eval/files/${evalCase.name}/$path',
-        );
+        File file = File('eval/files/${evalCase.name}/$path');
+        if (path == 'pubspec.lock' ||
+            (path == 'pubspec.yaml' && !file.existsSync())) {
+          file = File('eval/$path');
+        }
         return file.existsSync() ? file.readAsStringSync() : null;
       }
 

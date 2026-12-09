@@ -280,6 +280,7 @@ diff --git a/lib/app/router.dart b/lib/app/router.dart
     expect(rules.firstWhere((Rule r) => r.id == 'B2').notOnLineOf, isEmpty);
     expect(rules.firstWhere((Rule r) => r.id == 'MEM3').notOnLineOf, <String>[
       'MEM1',
+      'B2',
     ]);
   });
 }

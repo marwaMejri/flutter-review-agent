@@ -1378,6 +1378,53 @@ class _FormState extends State<Form> {
       },
     );
 
+    test('keeps MEM1, not MEM3, on a timer that both decide by code', () async {
+      int requests = 0;
+      const String clock = """
+import 'dart:async';
+import 'package:flutter/material.dart';
+class _ClockState extends State<Clock> {
+  void initState() {
+    super.initState();
+    Timer.periodic(const Duration(seconds: 1), (_) => print(context));
+  }
+  void dispose() => super.dispose();
+  Widget build(BuildContext context) => const SizedBox();
+}""";
+      final ReviewResult result = await review(
+        diff: diffOf(clock),
+        rules: parseRules(File('rules/memory.md').readAsStringSync())
+            .where((Rule r) => r.id == 'MEM1' || r.id == 'MEM3')
+            .toList(),
+        client: ModelClient(
+          provider: 'test-provider',
+          baseUrl: 'https://example.com/v1/',
+          models: <String>['test-model'],
+          apiKey: 'test-key',
+          httpClient: MockClient((http.Request request) async {
+            requests++;
+            return http.Response('{}', 500);
+          }),
+        ),
+        readSource: (String path) => switch (path) {
+          'lib/a.dart' => clock,
+          'pubspec.lock' => TypeFixtures.lock,
+          _ => null,
+        },
+        typeSources: types.sources(),
+      );
+
+      expect(requests, 0);
+      expect(
+        <String>[
+          for (final Finding f in result.accepted) '${f.rule}:${f.line}',
+        ],
+        <String>['MEM1:6'],
+      );
+      expect(result.rejected.single.finding.rule, 'MEM3');
+      expect(result.rejected.single.reason, 'MEM1 is on the same line');
+    });
+
     test('refuses MEM3 on the line of a MEM1 decided by the code', () async {
       const String clock = """
 import 'dart:async';

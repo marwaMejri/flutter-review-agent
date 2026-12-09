@@ -46,6 +46,7 @@ void main() {
       'TextEditingController',
       'ValueNotifier',
       'ChangeNotifier',
+      'Listenable',
     ]);
     expect(info.methods, contains('dispose'));
     expect(info.unknown, isNull);

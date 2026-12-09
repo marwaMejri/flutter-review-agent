@@ -2762,3 +2762,62 @@ analyzer. Two changes, measured on test pull request #48 (the change of
 
 The rest of the job is now mostly the answer of the model, which depends on
 the provider.
+
+## v1.1, step 6: MEM3 decided by the code of the agent
+
+MEM3 is no longer decided by the model, and no longer sent for each pull
+request that writes `context`. The agent finds each function that reads
+`context` (a closure, or a method of the class given by name) and that is
+given to an object that keeps it (`lib/src/context_closures.dart`):
+`stream.listen(f)` on a `Stream`, `Timer.periodic(d, f)`, `addListener(f)`
+on a `Listenable`, or a method of the project whose code puts the function
+in a field of its object (`_listeners.add(listener)`). The types are read as
+for MEM1 and B2, and also from the top-level variables of the project and
+the members of a type (`appMessages.stream`). Nothing is listed by hand.
+
+Before deciding that the release in `dispose()` is enough, it was measured
+in Dart: a large object read by a closure given to a stream, a periodic
+timer and a `ChangeNotifier` stays in memory when the closure is kept, and
+is freed once the subscription is cancelled, the timer cancelled or the
+listener removed.
+
+What changed from v1:
+
+- No remark when the class releases the function (`_sub.cancel()`,
+  `removeListener(_onScroll)`, or any call on the object in `dispose()`,
+  such as `unbind(token)`), when the object belongs to the class, or for a
+  one-shot `Timer`, which keeps the function only until it runs.
+- A method of Flutter or of a package that the agent cannot follow
+  (`addPostFrameCallback`, `ref.listen`) goes to the model, with its line
+  only. In v1, MEM3 was sent to the model for every pull request with
+  `context` in an added line.
+
+Measured with no model:
+
+| Set | Remarks expected | Result |
+|---|---|---|
+| 11 synthetic cases and 1 diff case (`test/context_closures_test.dart`) | a remark on the lines marked, the model for the lines marked as such | as expected |
+| `eval/cases` (54 cases) | MEM3-flag line 18 (lines 18 to 22 allowed); none elsewhere | as expected, no line sent to the model |
+| The branches of the example app (46) | `limits/global-stream-context` and #10 | `limits/global-stream-context` line 18; #10 sent to the model: the function goes through an abstract method of a repository, which the code cannot follow |
+| The 50 real pull requests | none known (v1 made no MEM3 remark on them) | no remark, no line sent to the model |
+| 521 merged pull requests mined since 2025 | not known before the run | no remark; 24 lines of 17 pull requests sent to the model (11 `addPostFrameCallback`, 9 `ref.listen` of Riverpod, 4 types that this measurement cannot read) |
+
+Errors found by these runs, and fixed before the numbers above:
+
+- The first run on the 521 pull requests made one remark, false: thunder
+  binds functions to a controller with `bind(...)` and releases them with
+  `unbind(token)` in `dispose()`. A call on the object in `dispose()` now
+  counts as a release.
+- `TextButton.icon(onPressed: ...)` was taken for a call on an object: a
+  constructor now never keeps a function. Values made by a call whose type
+  cannot be read, such as `rows.map(...).toList()` or `async.when(...)` in
+  a widget, were sent to the model: they are not anymore (lines sent: 24,
+  from 108 in the first run). `Side.values` of an enum is read as a `List`.
+- The evaluation read no `pubspec.yaml`, so the imports of the app itself
+  (`package:material_ui_packages_migration/...`) were not read: MEM3-flag
+  went to the model. `eval/pubspec.yaml` is the pubspec of the example app,
+  as `eval/pubspec.lock` is its lock.
+
+Time of the code of the agent: on 41 of the mined pull requests, with MEM1
+and B2 sharing the types they read, MEM3 adds no time that the measure can
+tell apart (69 s with it, 75 s without, on the same machine).
