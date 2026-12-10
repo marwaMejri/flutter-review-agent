@@ -2993,3 +2993,10 @@ which sorts in `initState`; P1 not sent to the model. T3 (expected: the pull
 request has no test). The build of the agent was used, with no Dart
 installed. Time from the log: the code of the agent 1.6 s, with the
 downloads of 7 packages; the model 5.3 s; the Review step 8.9 s.
+
+On GitHub, after this change (the same test pull request #49 run again,
+agent `p1-code` at `23e78b5`, its new build used): the same two P1 remarks
+by the code, on `release_detail_view.dart:34` and `releases_view.dart:45`;
+no P1 on `release_years.dart`; P1 not sent to the model; T3. Time from the
+log: the code of the agent 1.6 s, with the downloads of 7 packages; the
+model 2.0 s; the Review step 4.7 s.
