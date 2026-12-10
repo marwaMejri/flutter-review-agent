@@ -2898,7 +2898,7 @@ Measured with no model:
 | `eval/cases` (54 cases) | P1-flag, P1-flag-future, P1-flag-sort, X-inject-code; none elsewhere | as expected, no line sent to the model |
 | The branches of the example app (46) | #2, #23, `build-helper`, `future-builder`, `workspace-package`; no P1 on `init-state-sort` | as expected: `future-builder` an issue (`future: viewModel.countWords()`), the four others a suggestion (a sort or a filter of the data of the view model, or of the tags of the widget, once per build); nothing else, no line sent to the model |
 | The 50 real pull requests | none known | no remark, no line sent to the model |
-| 521 merged pull requests mined since 2025 | not known before the run | 23 remarks in 17 pull requests, all read: 10 issues A (a `FutureBuilder` whose `Future` is made in `build()`, such as `future: event.fetchSenderUser()` or `Future.wait([controller.canGoBack(), ...])`), 12 suggestions B (`widget.blockedUsers.where(...)`, `flattenedComments.indexWhere(...)`, `clients.any(...)`), 1 suggestion C (`position.board.pieces.length`, a generator). 53 lines of 31 pull requests sent to the model, mostly a method of a collection whose type the code cannot read, or an extension (`firstWhereOrNull`, `sorted`) |
+| 521 merged pull requests mined since 2025 | not known before the run | 23 remarks in 17 pull requests, all read: 10 issues A (a `FutureBuilder` whose `Future` is made in `build()`, such as `future: event.fetchSenderUser()` or `Future.wait([controller.canGoBack(), ...])`), 12 suggestions B (`widget.blockedUsers.where(...)`, `flattenedComments.indexWhere(...)`, `clients.any(...)`), 1 suggestion C (`position.board.pieces.length`, a generator). 53 lines of 31 pull requests sent to the model, mostly a method of a collection whose type the code cannot read, or an extension (`firstWhereOrNull`, `sorted`). After the change below: 28 remarks in 18 pull requests, 1 line sent to the model |
 
 Change of the evaluation: X-multi sorts `releases`, a `const` list of three
 releases written in `lib/core/data/releases.dart`. The case changes that
@@ -2935,3 +2935,61 @@ Errors found by these runs, and fixed before the numbers above:
 Time of the code of the agent: on 41 of the mined pull requests, with MEM1,
 B2 and MEM3 sharing the types they read, P1 adds 0.70 s per pull request
 (69.3 s without it, 97.8 s with it; median 0.41 s, 7.3 s for the largest).
+
+The model on the lines that the code could not decide. This version sent to
+the model the lines whose type the code could not read (a collection of
+`(context, state)`, an extension such as `firstWhereOrNull`, a package that
+is not read), the `for` statements, work in a function that may not run
+during the build, and the calls given to `future:` whose return type was
+not read: 56 lines of 31 of the mined pull requests. Each of the 31 was run
+with the model (gemini-3.5-flash-lite), with P1 only and the files that the
+code reads. What the rule asks for was written down line by line before the
+runs.
+
+| Lines | Result |
+|---|---|
+| That should get P1 | 8: four calls given to `future:` of a `FutureBuilder` (`client.fetchUserDeviceKeysList(...)`), four searches for each element |
+| Kept rightly | 0: the model answered "Step 1: no" for the four `Future`s, and put two right remarks on another line of the statement, which the agent refused |
+| False remarks kept | 4: a `mapIndexed` that builds widgets, a `where`, an `indexWhere` and a `sort` once per build |
+| False remarks refused by the agent | 5 |
+
+The model does not know which lines are left to it, and takes a `.map` that
+builds widgets for work done for each element. Changed:
+
+- A call given to an argument of a widget whose field of that name is a
+  `Future`, such as `future:` of `FutureBuilder` (`final Future<T>? future;`
+  in the code of Flutter), is a `Future`: the code decides it, also through
+  `a ? b : c` and `a ?? b`.
+- What the code cannot read gets no remark: a collection whose type it
+  cannot read, an extension, a `for` statement, work in a function that may
+  not run during the build. This work is kept, silent, to know the same work
+  after the pull request. The model gets one case: a `Future` set in a field
+  with `=`, with the lines of the whole statement.
+
+After the change, on the 521 mined pull requests: 28 remarks in 18 pull
+requests (the five `FutureBuilder` of fluffychat added, nothing else
+changed), 1 line sent to the model (thunder, a `Future` set in a field after
+a check that its input changed). Lost: 3 searches done for each element of a
+collection whose type the code cannot read (`poll.dart`,
+`sticker_picker_dialog.dart`, `piefed_user_settings_page.dart`). The
+evaluation, the 46 branches of the example app and the 50 real pull
+requests: the same results.
+
+The same 31 pull requests, run 3 times with the model on a Windows machine:
+the same result in the 3 runs for each of them. 6 remarks, all right (the
+five `FutureBuilder` and a search in `platform_context_menu_button.dart`, a
+suggestion), no false remark. The model was called for one pull request only
+(thunder), and answered the same way in the 3 runs: no remark on the
+`Future` set in a field. Time of the code of the agent: median 4.1 s, 7.6 s
+at most.
+
+On GitHub, before this change (test pull request #49: the changes of
+`limits/future-builder`, `feature/release-search` and
+`limits/init-state-sort`, agent `p1-code`): P1
+by the code on `release_detail_view.dart:34` (issue, `future:
+viewModel.countWords()`) and on `releases_view.dart:45` (suggestion, the
+`where` on the releases of the view model); no P1 on `release_years.dart`,
+which sorts in `initState`; P1 not sent to the model. T3 (expected: the pull
+request has no test). The build of the agent was used, with no Dart
+installed. Time from the log: the code of the agent 1.6 s, with the
+downloads of 7 packages; the model 5.3 s; the Review step 8.9 s.

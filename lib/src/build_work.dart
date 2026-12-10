@@ -8,6 +8,7 @@ import 'build_time.dart';
 import 'changes.dart';
 import 'collection_origin.dart';
 import 'diff.dart';
+import 'disposal.dart';
 import 'expression_types.dart';
 import 'findings.dart';
 import 'packages.dart';
@@ -23,7 +24,9 @@ typedef _Work = ({
   String key,
   String subject,
   int line,
+  List<int> lines,
   bool decided,
+  bool silent,
   String message,
   String? level,
 });
@@ -33,8 +36,10 @@ typedef _Work = ({
 /// its class and the functions of its file that it calls while it builds:
 ///
 /// - A. it calls a method or a function that returns a `Future` (its
-///   declared return type): the asynchronous work starts again on each
-///   build. `_future ??= load()` starts it once.
+///   declared return type), or gives a call to an argument of a widget
+///   whose field of that name is a `Future`, such as `future:` of
+///   `FutureBuilder`: the asynchronous work starts again on each build.
+///   `_future ??= load()` starts it once.
 /// - B. it sorts, filters, searches or accumulates an `Iterable` or a `Map`:
 ///   a method of the collection that takes a function that tests an element
 ///   (`where`, `any`, `firstWhere`, `removeWhere`...), compares two
@@ -44,15 +49,18 @@ typedef _Work = ({
 /// - C. it reads the `length` of an `Iterable` that has no efficient
 ///   length (not a `List`, a `Set` or the `keys` of a `Map`): `length` goes
 ///   through all the elements, and runs the work of a lazy `where` or
-///   `allMatches` (level: suggestion).
+///   `allMatches`.
 ///
-/// What the code cannot decide goes to the model, and only it: a method of
-/// B on an object whose type the code cannot read, a method of an
-/// `Iterable` that the code cannot read (an extension, such as
-/// `sortedBy`), a `for` loop over a collection (it may compute a value, or
-/// build widgets), work in a function that the code cannot tell runs during
-/// the build, and a call given to `future:` whose return type the code
-/// cannot read. Only what the pull request adds: the same work in the same
+/// The level: an issue for A, and for B and C for each element of a
+/// collection of data; a suggestion for B and C once per build. No remark
+/// for a collection written in the code (see [CollectionOrigins]).
+///
+/// What the code cannot read gets no remark: a collection whose type it
+/// cannot read, an extension (`sortedBy`), work in a function that may not
+/// run during the build. The model was measured on these lines, and was
+/// wrong more often than right. The model gets one case only: a `Future`
+/// set in a field with `=`, which may be set only when what it needs
+/// changes. Only what the pull request adds: the same work in the same
 /// method before it, in any file of the pull request, is left alone.
 ({
   bool applies,
@@ -140,8 +148,11 @@ workInBuild({
     });
   }
   for (final _Work work in added) {
+    if (work.silent) {
+      continue;
+    }
     if (!work.decided) {
-      (undecided[work.file] ??= <int>{}).add(work.line);
+      (undecided[work.file] ??= <int>{}).addAll(work.lines);
       notes.add(
         '${work.file}, line ${work.line}: ${work.key} not decided '
         '(${work.message})',
@@ -367,23 +378,34 @@ List<_Work> _works(
       Runs runs,
       String message, {
       bool decided = true,
+      bool silent = false,
       String? level,
       String? each,
     }) {
-      final bool known = decided && runs == Runs.duringBuild;
+      // Work in a function that the code cannot tell runs during the build
+      // (`addPostFrameCallback(...)`, a local function): no remark, kept
+      // silent like the work that the code cannot read.
+      if (runs != Runs.duringBuild) {
+        silent = true;
+      }
+      // The model gets the lines of the whole statement: its remark may be
+      // on the first one, `final x = a` of `final x = a\n.where(...)`.
+      final int line = place(node);
+      final AstNode statement = node.thisOrAncestorOfType<Statement>() ?? node;
+      final int first = decided ? line : lineOf(statement.offset);
       list.add((
         file: file.path,
         cls: cls,
         unit: unit,
         key: each == null ? key : 'each:$key',
         subject: _subject(node),
-        line: place(node),
-        decided: known,
-        message: known
-            ? message
-            : decided
-            ? 'in a function that the code cannot tell runs during the build'
-            : message,
+        line: line,
+        lines: <int>[
+          for (int l = first < line ? first : line; l <= line; l++) l,
+        ],
+        decided: decided && !silent,
+        silent: silent,
+        message: message,
         level: level,
       ));
     }
@@ -408,10 +430,6 @@ List<_Work> _works(
           _length(node, realTarget, at);
         case PrefixedIdentifier(:final SimpleIdentifier prefix):
           _length(node, prefix, at);
-        case ForStatement(
-          forLoopParts: ForEachParts(:final Expression iterable),
-        ):
-          _loop(node, iterable, at);
         default:
           break;
       }
@@ -443,6 +461,7 @@ typedef _Add = void Function(
   Runs runs,
   String message, {
   bool decided,
+  bool silent,
   String? level,
   String? each,
 });
@@ -517,7 +536,6 @@ void _future(Expression call, AstNode name, _Place at) {
   if (target != null && _isFuture(expressions.typeOf(target), types)) {
     return;
   }
-  final ReadType? type = expressions.typeOf(call);
   final String shown = switch (call) {
     MethodInvocation(:final SimpleIdentifier methodName) =>
       '${methodName.name}()',
@@ -525,24 +543,30 @@ void _future(Expression call, AstNode name, _Place at) {
       '${constructorName.toSource()}()',
     _ => call.toSource(),
   };
-  final bool future =
-      node.parent is NamedArgument &&
-      (node.parent! as NamedArgument).name.lexeme == 'future';
-  if (type == null) {
-    // A call given to `future:` returns a `Future`: the code cannot read
-    // what it calls.
-    if (future) {
-      add(
-        name,
-        'future:$shown',
-        runs,
-        'the return type of `$shown` given to `future:` is not read',
-        decided: false,
-      );
+  // Where the call is given, through `a ? b : c`, `a ?? b` and
+  // parentheses: an argument of a widget whose field of that name is a
+  // `Future`, such as `future:` of `FutureBuilder`, declared
+  // `final Future<T>? future;` in the code of Flutter. What is given there
+  // is a `Future`, even when the code cannot read the return type of the
+  // call.
+  AstNode given = node;
+  while (true) {
+    final AstNode? parent = given.parent;
+    if (parent is ParenthesizedExpression ||
+        (parent is ConditionalExpression && parent.condition != given) ||
+        (parent is BinaryExpression &&
+            parent.operator.lexeme == '??' &&
+            parent.rightOperand == given)) {
+      given = parent!;
+      continue;
     }
-    return;
+    break;
   }
-  if (!_isFuture(type, types)) {
+  final String? widget = given.parent is NamedArgument
+      ? _futureParameterOf(given.parent! as NamedArgument, expressions, types)
+      : null;
+  final ReadType? type = expressions.typeOf(call);
+  if (type == null ? widget == null : !_isFuture(type, types)) {
     return;
   }
   if (kept) {
@@ -560,13 +584,45 @@ void _future(Expression call, AstNode name, _Place at) {
     'future:$shown',
     runs,
     '$where starts `$shown`, which returns a `Future`, each time it runs'
-        '${future ? ': the `FutureBuilder` gets a new `Future` and starts again' : ''}. '
+        '${widget == null ? '' : ': the `$widget` gets a new `Future` and starts again'}. '
         '`build()` can run many times, for example on each frame of an '
         'animation or when a parent rebuilds. Start the work once, in '
         '`initState()` (and in `didUpdateWidget()` when what it needs changes), '
         'keep the `Future` in a field of the `State`, and give the field to '
         '`future:`.',
   );
+}
+
+/// The widget, such as `FutureBuilder`, whose argument [argument] is a
+/// `Future`: the field of the same name of its class is declared as one.
+/// Null when it is not, or when the code cannot read it.
+String? _futureParameterOf(
+  NamedArgument argument,
+  ExpressionTypes expressions,
+  TypeIndex types,
+) {
+  final AstNode? call = argument.parent?.parent;
+  if (call is! Expression) {
+    return null;
+  }
+  final String? widget = switch (createdType(
+    call,
+    prefixes: expressions.prefixes,
+    types: types,
+    location: expressions.location,
+  )) {
+    (final String type, _) => type,
+    null => null,
+  };
+  if (widget == null) {
+    return null;
+  }
+  final ReadType? field = types.memberType(
+    widget,
+    argument.name.lexeme,
+    expressions.location,
+  );
+  return _isFuture(field, types) ? widget : null;
 }
 
 bool _isFuture(ReadType? type, TypeIndex types) =>
@@ -630,7 +686,7 @@ String? _workOf(MethodDeclaration method, [MethodInvocation? call]) {
 
 /// The methods of B of `Iterable`, `List`, `Set` and `Map`, read in the
 /// SDK: a method with that name, on an object whose type the code cannot
-/// read, goes to the model.
+/// read, is work that the code cannot decide.
 Set<String> _sdkWork(TypeIndex types, String location) {
   final Set<String> names = <String>{};
   for (final String type in const <String>['Iterable', 'List', 'Set', 'Map']) {
@@ -663,20 +719,16 @@ void _iterate(MethodInvocation call, _Place at) {
   }
   final String name = call.methodName.name;
   final ReadType? type = expressions.typeOf(receiver);
+  // A collection whose type the code cannot read: no remark. The model
+  // was measured on these lines, and was wrong more often than right. The
+  // work is kept, silent, to know the same work after the pull request.
   if (type == null) {
     final Set<String> sdk = _sdkWorkOf[types] ??= _sdkWork(
       types,
       expressions.location,
     );
     if (sdk.contains(name) && !writtenInCode(receiver)) {
-      add(
-        call.methodName,
-        'iterate:$name',
-        runs,
-        'the type of `${_short(receiver)}` is not read',
-        decided: false,
-        each: each,
-      );
+      add(call.methodName, 'iterate:$name', runs, '', silent: true, each: each);
     }
     return;
   }
@@ -687,22 +739,10 @@ void _iterate(MethodInvocation call, _Place at) {
   final ClassMember? member = types
       .member(type.type, name, type.location)
       ?.member;
+  // An extension, such as `sortedBy` of package:collection, is not read.
   if (member is! MethodDeclaration) {
-    // An extension, such as `sortedBy` of package:collection: the code
-    // does not read it.
-    if (member == null &&
-        call.argumentList.arguments.any(
-          (Argument a) => a.argumentExpression is FunctionExpression,
-        ) &&
-        !writtenInCode(receiver)) {
-      add(
-        call.methodName,
-        'iterate:$name',
-        runs,
-        '`$name` is not a method of `${type.type}` that the code reads',
-        decided: false,
-        each: each,
-      );
+    if (member == null && !writtenInCode(receiver)) {
+      add(call.methodName, 'iterate:$name', runs, '', silent: true, each: each);
     }
     return;
   }
@@ -862,39 +902,6 @@ class _Assignments extends RecursiveAstVisitor<void> {
     on(node);
     super.visitAssignmentExpression(node);
   }
-}
-
-/// A `for` statement over a collection of data: it may compute a value,
-/// or build widgets. The model decides.
-void _loop(ForStatement loop, Expression iterable, _Place at) {
-  final (
-    :Runs runs,
-    :String? each,
-    :ExpressionTypes expressions,
-    :TypeIndex types,
-    :bool Function(Expression) writtenInCode,
-    :_Add add,
-    where: _,
-  ) = at;
-  if (runs == Runs.later || writtenInCode(iterable)) {
-    return;
-  }
-  final ReadType? type = expressions.typeOf(iterable);
-  if (type != null) {
-    final List<String> chain = types.classInfo(type.type, type.location).chain;
-    if (!chain.contains('Iterable') && !chain.contains('Map')) {
-      return;
-    }
-  }
-  add(
-    loop,
-    'for',
-    runs,
-    'a loop over `${_short(iterable)}`: it may compute a value or build '
-        'widgets',
-    decided: false,
-    each: each,
-  );
 }
 
 /// What runs in a function written inside a `build()`, and the code of the

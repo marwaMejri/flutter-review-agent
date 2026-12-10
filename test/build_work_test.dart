@@ -141,7 +141,7 @@ $_h${_widget}class _AState extends State<A> {
   void _choose(int i) => chosen.add(i);
   Widget build(BuildContext context) {
     final List<int> picks = <int>[];
-    for (final int i in widget.items) { //?
+    for (final int i in widget.items) {
       picks.add(i);
     }
     return Text('\${picks.any((int p) => p > 0)} \${chosen.any((int c) => c > 0)}'); //~
@@ -262,7 +262,8 @@ $_h${_widget}class _AState extends State<A> {
   void _load(String id) {
     if (_text != null && _for == id) return;
     _for = id;
-    _text = api.fetch(); //?
+    _text = //?
+        api.fetch(); //?
   }
   Widget build(BuildContext context) {
     _load('a');
@@ -271,32 +272,52 @@ $_h${_widget}class _AState extends State<A> {
 }
 ''',
   ),
+  // ---- no remark: what the code cannot read ----
   (
     'a collection whose type the code cannot read, and a loop',
     '''
 $_h${_widget}class _AState extends State<A> {
   Widget build(BuildContext context) {
     int total = 0;
-    for (final int i in widget.items) { //?
+    for (final int i in widget.items) {
       total += i;
     }
     return Builder(builder: (context) => _row(total));
   }
-  Widget _row(rows) => Text('\${rows.where((r) => r > 0)}'); //?
+  Widget _row(rows) => Text('\${rows.where((r) => r > 0)}');
 }
 ''',
   ),
   (
-    'a function that may run later, an extension, and an unread future',
+    'a function that may run later, and an extension',
     '''
 $_h${_widget}class _AState extends State<A> {
   Widget build(BuildContext context) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      widget.items.sort(); //?
+      widget.items.sort();
     });
-    final sorted = widget.items.sortedBy((int i) => i); //?
-    return FutureBuilder<int>(future: load(), builder: (c, s) => Text('')); //?
+    final sorted = widget.items.sortedBy((int i) => i);
+    return Text('\$sorted');
   }
+}
+''',
+  ),
+  // ---- a call given to future:, whose return type is not read ----
+  (
+    'a call given to the Future field of a widget',
+    '''
+$_h${_widget}class _AState extends State<A> {
+  late bool ready;
+  Widget build(BuildContext context) => Column(children: <Widget>[
+    FutureBuilder<int>(future: load(), builder: (c, s) => Text('')), //<
+    FutureBuilder<int>(
+      future: ready
+          ? load() //<
+          : null,
+      builder: (c, s) => Text(''),
+    ),
+    Builder(builder: (c) => Text('\${load()}')),
+  ]);
 }
 ''',
   ),

@@ -5,6 +5,8 @@ analyzer:
   # code of this package, and they need Flutter to be analyzed.
   exclude:
     - eval/files/**
+    # The private results of the measures, with copies of other projects.
+    - eval/results/**
   language:
     strict-casts: true
     strict-inference: true

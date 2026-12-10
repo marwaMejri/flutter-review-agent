@@ -70,9 +70,9 @@ runs:
       run: |
         # In the background, while the agent is fetched or Dart installed:
         # the code of the framework and of dart:ui only, not the whole SDK.
-        # The agent reads the types of Flutter in it (MEM1, B2, MEM3). If it
-        # fails, the review goes on, and the model gets what the code cannot
-        # read.
+        # The agent reads the types of Flutter in it (MEM1, B2, MEM3, P1). If
+        # it fails, the review goes on, and the model gets what the code
+        # cannot read.
         nohup bash -c '
           git clone --quiet --depth 1 --branch stable --filter=blob:none --sparse \
             https://github.com/flutter/flutter "$RUNNER_TEMP/flutter" &&

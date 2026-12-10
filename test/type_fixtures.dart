@@ -108,7 +108,8 @@ class ElevatedButton extends StatelessWidget {
 }
 class Builder extends StatelessWidget { Builder({required Object builder}); }
 class FutureBuilder<T> extends StatefulWidget {
-  FutureBuilder({Object? future, required Object builder});
+  FutureBuilder({this.future, required Object builder});
+  final Future<T>? future;
 }
 class ListView extends StatelessWidget {
   ListView.builder({required Object itemBuilder, int? itemCount});

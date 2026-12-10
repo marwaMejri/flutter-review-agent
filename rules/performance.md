@@ -7,7 +7,8 @@
   the file that it calls while it builds.
 - **Flag when:**
   - `build()` starts asynchronous work: it calls a method or a function that
-    returns a `Future`, such as `FutureBuilder(future: api.fetchReleases())`.
+    returns a `Future`, or gives a call to `future:`, such as
+    `FutureBuilder(future: api.fetchReleases())`.
     The work starts again on every rebuild, whatever it does: the
     documentation asks for a `Future` obtained earlier, for example in
     `initState`;
@@ -76,12 +77,17 @@
   - Written in the code: the code follows a variable, a field, a getter, a
     top-level variable or a function to what it is set to, each time; an
     element added in a loop, or to a field, makes it data.
-  - Not decided, and sent to the model: a method of step 2 on an object
-    whose type the code cannot read, or that is not a method of the class
-    (an extension, such as `sortedBy`); a `for` statement over data; work
-    in a function that may not run during the build (a local function,
-    `addPostFrameCallback`); a call given to `future:` whose return type
-    the code cannot read; a `Future` set in a field with `=`.
+  - A `Future` given to `future:`: a call given to an argument of a
+    widget whose field of that name is a `Future`, such as `future:` of
+    `FutureBuilder`, is a `Future` even when the code cannot read the
+    return type of the call.
+  - Not decided, and sent to the model: a `Future` set in a field with `=`,
+    which may be set only when what it needs changes.
+  - No remark for what the code cannot read: a collection whose type it
+    cannot read, an extension (`sortedBy`), a `for` statement, work in a
+    function that may not run during the build (`addPostFrameCallback`).
+    The model was measured on these lines, and was wrong more often than
+    right.
   - Only the code that the pull request changes, or now calls from
     `build()`, is read: the rest does the same work as before it.
   - The remark goes on the line of the work or, when the diff does not show
