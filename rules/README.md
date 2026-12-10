@@ -80,8 +80,10 @@ Every rule has the same parts:
   `dispose()` (or a `Timer.periodic`). B2 applies when a `build()` of a
   changed file of the app creates an object to release, or one whose type it
   cannot read. MEM3 applies when a changed file of the app gives a
-  function that reads `context` to an object that may keep it. A rule like
-  MEM1, B2 or MEM3, whose check can
+  function that reads `context` to an object that may keep it. P1 applies
+  when a `build()` of a changed file of the app, or what it calls while it
+  builds, starts a `Future` or works on a collection of data. A rule like
+  MEM1, B2, MEM3 or P1, whose check can
   leave a case undecided (a type it cannot read), also keeps its
   **Decide**: the model gets the rule for these cases only, and its remarks
   are kept on their lines only.

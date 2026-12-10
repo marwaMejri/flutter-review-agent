@@ -52,12 +52,13 @@ linked), is in [`rules/`](rules/).
    `setState` for P2. A rule with no trigger in the added lines is not sent:
    the request is shorter, and there are fewer chances for a false remark.
    A rule that the code of the agent can decide is never sent: P5 and P9
-   are decided with the Dart analyzer, the same way on every run. MEM1, B2
-   and MEM3 too: the agent reads the code of the type of each object (in
+   are decided with the Dart analyzer, the same way on every run. MEM1, B2,
+   MEM3 and P1 too: the agent reads the code of the type of each object (in
    the project, Flutter, the Dart SDK and the packages of pub.dev) to know
-   whether it has a `dispose()`, or whether it keeps a function that reads
-   `context`. Only what the code cannot decide, such as an object whose type
-   it cannot read, goes to the model.
+   whether it has a `dispose()`, whether it keeps a function that reads
+   `context`, or whether a call in `build()` returns a `Future` or sorts,
+   filters or searches a collection of data. Only what the code cannot
+   decide, such as an object whose type it cannot read, goes to the model.
 2. **Each rule is a list of yes/no steps**, answered in order. The model gives
    the answer of each step, and the log shows it: a wrong remark shows which
    step to make clearer.
@@ -170,7 +171,7 @@ for each rule.
 
 ## How it was tested
 
-- **314 unit tests** (`dart test`): one for each check, fact and placement
+- **337 unit tests** (`dart test`): one for each check, fact and placement
   of the agent.
 - **45 test pull requests** in
   [flutter-review-example](https://github.com/marwaMejri/flutter-review-example/pulls),

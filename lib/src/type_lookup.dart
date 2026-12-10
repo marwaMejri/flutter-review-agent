@@ -384,6 +384,7 @@ class TypeIndex {
     Set<String> seen,
     Set<String> unread, {
     bool variable = false,
+    bool function = false,
   }) {
     if (!seen.add(location)) {
       return null;
@@ -427,6 +428,14 @@ class TypeIndex {
     ];
     for (final (String file, CompilationUnit code) in files) {
       for (final CompilationUnitMember declaration in code.declarations) {
+        if (function) {
+          if (declaration is FunctionDeclaration &&
+              !declaration.isSetter &&
+              declaration.name.lexeme == name) {
+            return (file, declaration);
+          }
+          continue;
+        }
         if (variable) {
           if (declaration is TopLevelVariableDeclaration &&
               declaration.variables.variables.any(
@@ -460,7 +469,14 @@ class TypeIndex {
         unread.add(uri);
         continue;
       }
-      if (_inLibrary(name, target, seen, unread, variable: variable)
+      if (_inLibrary(
+            name,
+            target,
+            seen,
+            unread,
+            variable: variable,
+            function: function,
+          )
           case final _Declaration d) {
         return d;
       }
@@ -498,6 +514,7 @@ class TypeIndex {
     String location,
     Set<String> unread, {
     bool variable = false,
+    bool function = false,
   }) {
     final CompilationUnit? unit = _unit(location);
     if (unit == null) {
@@ -515,7 +532,14 @@ class TypeIndex {
     }
     final Set<String> seen = <String>{};
     if (prefix == null) {
-      if (_inLibrary(name, library, seen, unread, variable: variable)
+      if (_inLibrary(
+            name,
+            library,
+            seen,
+            unread,
+            variable: variable,
+            function: function,
+          )
           case final _Declaration d) {
         return d;
       }
@@ -531,7 +555,14 @@ class TypeIndex {
         unread.add(uri);
         continue;
       }
-      if (_inLibrary(name, target, seen, unread, variable: variable)
+      if (_inLibrary(
+            name,
+            target,
+            seen,
+            unread,
+            variable: variable,
+            function: function,
+          )
           case final _Declaration d) {
         return d;
       }
@@ -677,6 +708,44 @@ class TypeIndex {
     }
     return null;
   }
+
+  /// The declaration of the top-level variable [name] of the project, as
+  /// the file at [location] sees it, with the file that declares it. Null
+  /// when it is not found.
+  ({VariableDeclaration declaration, String location})? variable(
+    String name,
+    String location,
+  ) {
+    if (_search(name, location, <String>{}, variable: true) case (
+      final String file,
+      final TopLevelVariableDeclaration declaration,
+    )) {
+      for (final VariableDeclaration v in declaration.variables.variables) {
+        if (v.name.lexeme == name) {
+          return (declaration: v, location: file);
+        }
+      }
+    }
+    return null;
+  }
+
+  /// The top-level function (or getter) [name] of the project, as the file
+  /// at [location] sees it, with the file that declares it. Null when it is
+  /// not found. Like a variable, it is looked for in the project only.
+  ({FunctionDeclaration declaration, String location})? function(
+    String name,
+    String location,
+  ) {
+    if (_search(name, location, <String>{}, variable: true, function: true)
+        case (final String file, final FunctionDeclaration declaration)) {
+      return (declaration: declaration, location: file);
+    }
+    return null;
+  }
+
+  /// Whether [type], as the file at [location] sees it, is an enum.
+  bool isEnum(String type, String location) =>
+      _visibleFrom(type, location, <String>{})?.$2 is EnumDeclaration;
 
   /// The member [name] (a field, a getter or a method) of the class [type],
   /// as the file at [location] sees it, read in the class, then in its

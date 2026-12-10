@@ -15,6 +15,7 @@ export 'src/builders.dart';
 export 'src/code_rules.dart';
 export 'src/context_closures.dart';
 export 'src/build_resources.dart';
+export 'src/build_work.dart';
 export 'src/disposal.dart' show Undisposed, undisposedObjects;
 export 'src/lists.dart';
 export 'src/changes.dart';

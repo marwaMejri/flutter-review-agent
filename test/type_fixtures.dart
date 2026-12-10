@@ -107,6 +107,9 @@ class ElevatedButton extends StatelessWidget {
   ElevatedButton({Object? onPressed, Widget? child});
 }
 class Builder extends StatelessWidget { Builder({required Object builder}); }
+class FutureBuilder<T> extends StatefulWidget {
+  FutureBuilder({Object? future, required Object builder});
+}
 class ListView extends StatelessWidget {
   ListView.builder({required Object itemBuilder, int? itemCount});
 }
@@ -182,19 +185,29 @@ packages:
     version: "1.0.1"
 ''';
 
-  TypeSources sources({String? downloads}) => TypeSources(
-    flutterRoot: flutter,
-    dartSdk: dart,
-    pubCaches: <String>[pubCache],
-    downloads: downloads,
-  );
+  /// [dartOfThisProcess]: the Dart SDK that runs the tests, for the
+  /// methods of `Iterable` and the other types of `dart:core`.
+  TypeSources sources({String? downloads, bool dartOfThisProcess = false}) =>
+      TypeSources(
+        flutterRoot: flutter,
+        dartSdk: dartOfThisProcess ? null : dart,
+        pubCaches: <String>[pubCache],
+        downloads: downloads,
+      );
 
   /// The types of a project made of [files], with the lock above.
-  TypeIndex index(Map<String, String> files, {String? downloads}) => TypeIndex(
+  TypeIndex index(
+    Map<String, String> files, {
+    String? downloads,
+    bool dartOfThisProcess = false,
+  }) => TypeIndex(
     read: (String path) =>
         files[path] ?? (path == 'pubspec.lock' ? lock : null),
     packages: const <String, String>{'app': ''},
-    sources: sources(downloads: downloads),
+    sources: sources(
+      downloads: downloads,
+      dartOfThisProcess: dartOfThisProcess,
+    ),
   );
 
   void delete() => root.deleteSync(recursive: true);

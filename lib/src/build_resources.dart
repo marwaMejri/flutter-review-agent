@@ -4,6 +4,7 @@ import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 
+import 'build_time.dart';
 import 'changes.dart';
 import 'diff.dart';
 import 'disposal.dart';
@@ -134,67 +135,6 @@ resourcesInBuild({
   );
 }
 
-/// The methods that iterate a collection and run their function at once:
-/// `items.map((i) => ...)` in a `build()` runs during the build.
-const Set<String> _iterating = <String>{
-  'map',
-  'expand',
-  'where',
-  'forEach',
-  'fold',
-  'reduce',
-  'any',
-  'every',
-  'firstWhere',
-  'lastWhere',
-  'singleWhere',
-  'generate',
-  'sort',
-  'mapIndexed',
-  'forEachIndexed',
-};
-
-/// Where a function written inside a `build()` runs.
-enum _Runs { duringBuild, later, unknown }
-
-/// When the function [f], written inside a `build()`, runs: during the
-/// build (a `builder`, or `items.map(...)`), later (an `on...` callback such
-/// as `onPressed`), or the code cannot tell.
-_Runs _runs(FunctionExpression f) {
-  final AstNode? parent = f.parent;
-  if (parent is NamedArgument) {
-    final String name = parent.name.lexeme;
-    if (RegExp(r'^on[A-Z]').hasMatch(name)) {
-      return _Runs.later;
-    }
-    if (name.endsWith('builder') || name.endsWith('Builder')) {
-      return _Runs.duringBuild;
-    }
-    return _Runs.unknown;
-  }
-  if (parent is ArgumentList) {
-    final AstNode? call = parent.parent;
-    if (call is MethodInvocation && _iterating.contains(call.methodName.name)) {
-      return _Runs.duringBuild;
-    }
-  }
-  return _Runs.unknown;
-}
-
-/// Whether [m] is the `build(BuildContext ...)` of a widget or a `State`:
-/// its first parameter is a `BuildContext`. The `build()` of a Riverpod
-/// `Notifier` has none.
-bool _isWidgetBuild(MethodDeclaration m) {
-  if (m.name.lexeme != 'build' || m.isStatic) {
-    return false;
-  }
-  final FormalParameter? first = m.parameters?.parameters.firstOrNull;
-  return switch (first?.type) {
-    final NamedType t => t.name.lexeme == 'BuildContext',
-    _ => false,
-  };
-}
-
 /// The `build(BuildContext ...)` of each class of [unit], then the methods
 /// of the class that it calls while it builds: [on] gets each method with
 /// what runs in it, and the calls that lead to it from `build()`, the last
@@ -221,7 +161,7 @@ void _walk(
           m.name.lexeme: m,
     };
     final MethodDeclaration? build = methods.values
-        .where(_isWidgetBuild)
+        .where(isWidgetBuild)
         .firstOrNull;
     if (build == null) {
       continue;
@@ -328,7 +268,7 @@ List<_Made> _made(
       ));
     }
 
-    for (final (Expression e, _Runs runs) in visitor.expressions) {
+    for (final (Expression e, Runs runs) in visitor.expressions) {
       if (e is MethodInvocation && e.methodName.name == 'listen') {
         _listen(e, runs, method, fields, prefixes, types, location, add);
         continue;
@@ -384,7 +324,7 @@ List<_Made> _made(
         add(e, shown, false, owner);
         continue;
       }
-      if (runs == _Runs.unknown) {
+      if (runs == Runs.unknown) {
         add(
           e,
           shown,
@@ -399,7 +339,7 @@ List<_Made> _made(
         shown,
         true,
         'This `$shown` is created in `${method.name.lexeme}()`'
-        '${_isWidgetBuild(method) ? '' : ', which `build()` calls'}: '
+        '${isWidgetBuild(method) ? '' : ', which `build()` calls'}: '
         '`build()` can run many times, and each time makes a new one that '
         'is never released with `$verb()`. Create it once, in `initState()` '
         'or a field of the `State`, and call `$verb()` in `dispose()`.',
@@ -453,7 +393,7 @@ bool _isConst(Expression e) {
 /// there; otherwise the model decides.
 void _listen(
   MethodInvocation e,
-  _Runs runs,
+  Runs runs,
   MethodDeclaration method,
   Map<String, String?> fields,
   Set<String> prefixes,
@@ -496,7 +436,7 @@ void _listen(
     }
     return;
   }
-  if (info == null || info.unknown != null || runs == _Runs.unknown) {
+  if (info == null || info.unknown != null || runs == Runs.unknown) {
     add(
       e,
       'Stream.listen',
@@ -690,22 +630,22 @@ class _BuildVisitor extends RecursiveAstVisitor<void> {
   _BuildVisitor({required this.calls});
 
   final void Function(String name, AstNode at) calls;
-  final List<(Expression, _Runs)> expressions = <(Expression, _Runs)>[];
-  _Runs _now = _Runs.duringBuild;
+  final List<(Expression, Runs)> expressions = <(Expression, Runs)>[];
+  Runs _now = Runs.duringBuild;
 
   @override
   void visitFunctionExpression(FunctionExpression node) {
     // A function given to a function, such as a builder: a function that is
     // called at once, `(() => x)()`, runs now.
-    final _Runs runs = node.parent is FunctionExpressionInvocation
-        ? _Runs.duringBuild
-        : _runs(node);
-    if (runs == _Runs.later) {
+    final Runs runs = node.parent is FunctionExpressionInvocation
+        ? Runs.duringBuild
+        : runsOf(node);
+    if (runs == Runs.later) {
       return;
     }
-    final _Runs was = _now;
-    if (runs == _Runs.unknown) {
-      _now = _Runs.unknown;
+    final Runs was = _now;
+    if (runs == Runs.unknown) {
+      _now = Runs.unknown;
     }
     super.visitFunctionExpression(node);
     _now = was;
@@ -715,8 +655,8 @@ class _BuildVisitor extends RecursiveAstVisitor<void> {
   void visitFunctionDeclarationStatement(FunctionDeclarationStatement node) {
     // A local function: it runs when it is called, which the code does not
     // follow.
-    final _Runs was = _now;
-    _now = _Runs.unknown;
+    final Runs was = _now;
+    _now = Runs.unknown;
     super.visitFunctionDeclarationStatement(node);
     _now = was;
   }
@@ -730,7 +670,7 @@ class _BuildVisitor extends RecursiveAstVisitor<void> {
   @override
   void visitMethodInvocation(MethodInvocation node) {
     expressions.add((node, _now));
-    if (_now == _Runs.duringBuild &&
+    if (_now == Runs.duringBuild &&
         (node.target == null || node.target is ThisExpression)) {
       calls(node.methodName.name, node);
     }
@@ -741,7 +681,7 @@ class _BuildVisitor extends RecursiveAstVisitor<void> {
   void visitSimpleIdentifier(SimpleIdentifier node) {
     // A method given as a builder: `itemBuilder: _item`.
     final AstNode? parent = node.parent;
-    if (_now == _Runs.duringBuild &&
+    if (_now == Runs.duringBuild &&
         parent is NamedArgument &&
         (parent.name.lexeme.endsWith('builder') ||
             parent.name.lexeme.endsWith('Builder'))) {

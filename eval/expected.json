@@ -1207,14 +1207,6 @@
       "name": "X-multi",
       "expected": [
         {
-          "rule": "P1",
-          "file": "lib/features/releases/releases_page.dart",
-          "lines": [
-            11,
-            12
-          ]
-        },
-        {
           "rule": "MEM1",
           "file": "lib/features/releases/note_search.dart",
           "lines": [

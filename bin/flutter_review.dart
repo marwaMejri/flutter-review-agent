@@ -25,21 +25,21 @@ Future<void> main(List<String> arguments) async {
       'flutter',
       help:
           'A Flutter SDK, or a checkout of the flutter repository, where the '
-          'code of the Flutter types is read (MEM1, B2, MEM3). Default: '
+          'code of the Flutter types is read (MEM1, B2, MEM3, P1). Default: '
           'FLUTTER_ROOT, or the flutter command.',
     )
     ..addOption(
       'dart-sdk',
       help:
           'A Dart SDK, or a folder that holds its lib/libraries.json, where '
-          'the types of dart:core and dart:async are read (MEM1, B2, MEM3). '
+          'the types of dart:core and dart:async are read (MEM1, B2, MEM3, P1). '
           'Default: the SDK that runs the agent.',
     )
     ..addOption(
       'packages-cache',
       help:
           'Folder where the packages of pub.dev that the pub cache does not '
-          'hold are downloaded, to read their types (MEM1, B2, MEM3). '
+          'hold are downloaded, to read their types (MEM1, B2, MEM3, P1). '
           'Without it, nothing is downloaded.',
     )
     ..addOption(

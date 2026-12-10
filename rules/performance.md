@@ -2,86 +2,142 @@
 
 ## P1. Expensive work in `build()`
 
-- **Check:** code inside a `build()` method, or in a method that `build()`
-  calls.
+- **Check:** the `build(BuildContext ...)` of a widget or a `State`, its
+  builders, and the methods and getters of the class and the functions of
+  the file that it calls while it builds.
 - **Flag when:**
-  - the code sorts, filters or groups a collection that comes from data (a
-    field, a parameter, an API result);
-  - it loops over a collection to compute a value (a sum, a count, a search);
-  - it decodes JSON, compiles a `RegExp`, reads a file, or parses each item of
-    a collection (dates, numbers, text);
-  - `build()` creates the `Future` of a `FutureBuilder` (for example
-    `FutureBuilder(future: api.fetchReleases())`): the request starts again on
-    every rebuild. This applies whatever the function does, even when it
-    looks cheap: the documentation asks for a `Future` obtained earlier, for
-    example in `initState`.
+  - `build()` starts asynchronous work: it calls a method or a function that
+    returns a `Future`, such as `FutureBuilder(future: api.fetchReleases())`.
+    The work starts again on every rebuild, whatever it does: the
+    documentation asks for a `Future` obtained earlier, for example in
+    `initState`;
+  - for each element of a collection of data (in an `itemBuilder`, a `.map`,
+    a `for`), the code sorts, filters, searches or accumulates another
+    collection of data, or reads the `length` of an `Iterable` that is not a
+    `List` or a `Set` (such as `RegExp(...).allMatches(text).length`): the
+    work grows with the size of both;
+  - once per build, the code sorts, filters, searches or accumulates a
+    collection of data, or reads the `length` of such an `Iterable`: a
+    `suggestion`, as it matters only when the collection can be long.
+  A collection of data comes from the app: a parameter, a field of the
+  widget, the state, the result of a call.
 - **Do not flag when:**
+  - the collection is written in the code: a list written in the code, the
+    `values` of an enum, or a collection made from them with `where`,
+    `map` or `toList()`. Its size is the one that the code gives it;
   - `future:` reads a `Future` stored in a field, such as `future: _unread`,
-    and the field is set in `initState`;
+    set in `initState`, with `??=`, or only when what it needs changes;
   - the code works on one value, with no loop: formatting one date,
-    `items[index]`, a string interpolation, or the `join` of a list into a
-    text;
+    `items[index]`, `contains`, `join`, a comparison;
   - the result is computed outside `build()` (in `initState`,
     `didUpdateWidget` or a field), and `build()` only reads it;
   - the code only builds the widget tree, for example a `for` loop or a `.map`
-    that creates the child widgets;
-  - the code only reads values: `Theme.of(context)`, `MediaQuery.of(context)`,
-    fields of the widget or of the state;
-  - while the tree is built, each item gets one simple operation: a
-    comparison, `contains`, `toLowerCase`, a string interpolation, `join`.
-    Parsing each item (a `RegExp`, `DateTime.parse`, `jsonDecode`) is
-    flagged.
+    that creates the child widgets (rule P5);
+  - the work runs later, in a callback such as `onPressed`, or in the body of
+    an `async` function.
 - **Decide:**
-  1. Does code in `build()`, or in a method it calls, create the `Future` given
-     to a `FutureBuilder`, such as `future: load()` or `future: api.fetch()`?
-     `future: _unread`, which reads a field, answers no. If yes, flag, whatever
-     the function does. If no, go to step 2.
-  2. Does code in `build()`, or in a method it calls, sort, filter or group a
-     collection, loop over a collection to compute a value (a sum, a count, a
-     search), decode JSON, compile a `RegExp`, read a file, or parse each item
-     of a collection? A `for` or a `.map` that only creates one widget for each
-     item answers no: that is rule P5. If yes, go to step 3. If no, do not flag.
-  3. Is that result computed outside `build()` (in `initState`,
-     `didUpdateWidget` or a field) and only read in `build()`? Or is it one
-     simple operation on each item while the tree is built, such as
-     `contains`, a comparison, `toLowerCase` or `join`? Sorting, filtering
-     (`where`) or grouping the collection is never simple, even with a simple
-     comparison inside. Calling, for each item, a function that compiles a
-     `RegExp` or parses the item is not simple either. If yes, do not flag.
-     If no, flag.
+  1. Does code in `build()`, or in what it calls while it builds, call a
+     method or a function that returns a `Future`, such as `future: load()`?
+     A `Future` read from a field, or set with `??=`, or set again only when
+     what it needs changes, answers no. If yes, flag. If no, go to step 2.
+  2. Does it sort, filter, search or accumulate a collection, or loop over
+     one to compute a value (a sum, a count)? A `for` or a `.map` that only
+     creates one widget for each item answers no. If no, do not flag. If
+     yes, go to step 3.
+  3. Is the collection written in the code (a list written in the code, the
+     `values` of an enum, or a collection made from them)? If yes, do not
+     flag. If no, go to step 4.
+  4. Does this work run for each element of a collection of data: in an
+     `itemBuilder`, in the function given to a `.map`, or in a `for` over
+     data? If yes, flag. If no, do not flag: once per build, the code of the
+     agent gives the suggestion itself.
+- **How the agent checks it:** with the Dart analyzer. The model gets the
+  rule only for what the code cannot decide, and its remarks are kept on
+  those lines only.
+  - What runs during the build: as for B2, the code of `build()`, of its
+    builders and of the functions given to `map`, `where` and the like;
+    also the getters of the class and the functions of the file that it
+    calls. A function given to an argument named `on...`, and the body of
+    an `async` function or of a generator, run later and are skipped.
+  - For each element: the code of an `itemBuilder` or a `separatorBuilder`,
+    of a function given to a method of a collection of data, of the body
+    of a `for` over a collection of data, and of what they call.
+  - A `Future`: the declared return type of the method or the function,
+    read in its code (project, Flutter SDK, Dart SDK, packages).
+  - Sort, filter, search, accumulate: a method of an `Iterable` or a `Map`
+    that takes a function that tests an element (`where`, `any`,
+    `firstWhere`, `removeWhere`...), compares two elements (`sort`) or
+    combines a value with an element (`fold`, `reduce`), read in the code
+    of the SDK. Nothing is listed by hand.
+  - The `length` that goes through the elements: the `length` of
+    `Iterable` itself, not of an `EfficientLengthIterable` of the SDK (a
+    `List`, a `Set`, a `Queue`), of a class that declares its own (such as
+    `IList`), or of the `keys`, `values` or `entries` of a `Map`.
+  - Written in the code: the code follows a variable, a field, a getter, a
+    top-level variable or a function to what it is set to, each time; an
+    element added in a loop, or to a field, makes it data.
+  - Not decided, and sent to the model: a method of step 2 on an object
+    whose type the code cannot read, or that is not a method of the class
+    (an extension, such as `sortedBy`); a `for` statement over data; work
+    in a function that may not run during the build (a local function,
+    `addPostFrameCallback`); a call given to `future:` whose return type
+    the code cannot read; a `Future` set in a field with `=`.
+  - Only the code that the pull request changes, or now calls from
+    `build()`, is read: the rest does the same work as before it.
+  - The remark goes on the line of the work or, when the diff does not show
+    it, on the call that leads to it from `build()`.
 - **Bad:**
 
   ```dart
   @override
   Widget build(BuildContext context) {
-    final List<Release> sorted = List.of(widget.releases)
-      ..sort((a, b) => b.date.compareTo(a.date));
-    return ReleaseList(releases: sorted);
+    return ListView.builder(
+      itemCount: widget.releases.length,
+      itemBuilder: (BuildContext context, int index) {
+        final Release release = widget.releases[index];
+        // Searches all the read ids, for each release.
+        final bool read = widget.readIds.any((String id) => id == release.id);
+        return ReleaseTile(release: release, read: read);
+      },
+    );
   }
   ```
 
-- **Good:** sort once, when the data changes.
+- **Good:** compute once, when the data changes.
 
   ```dart
-  late List<Release> _sorted = _sort(widget.releases);
+  late Set<String> _readIds = widget.readIds.toSet();
 
   @override
   void didUpdateWidget(covariant ReleasesView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.releases != widget.releases) {
-      _sorted = _sort(widget.releases);
+    if (oldWidget.readIds != widget.readIds) {
+      _readIds = widget.readIds.toSet();
     }
   }
 
   @override
-  Widget build(BuildContext context) => ReleaseList(releases: _sorted);
+  Widget build(BuildContext context) {
+    return ListView.builder(
+      itemCount: widget.releases.length,
+      itemBuilder: (BuildContext context, int index) {
+        final Release release = widget.releases[index];
+        return ReleaseTile(
+          release: release,
+          read: _readIds.contains(release.id),
+        );
+      },
+    );
+  }
   ```
 
-- **Why:** `build()` can run every time an ancestor rebuilds. Repeated work
-  there costs time on every frame.
-- **Source:** [Performance best practices, Control build() cost](https://docs.flutter.dev/perf/best-practices#control-build-cost) and [FutureBuilder](https://api.flutter.dev/flutter/widgets/FutureBuilder-class.html) (obtain the future in `initState`, not in `build()`)
+- **Why:** `build()` can run every time an ancestor rebuilds, and on every
+  frame of an animation. Repeated work there costs time on every frame, and
+  work for each element grows with the data.
+- **Source:** [Performance best practices, Control build() cost](https://docs.flutter.dev/perf/best-practices#control-build-cost) ("Avoid repetitive and costly work in build() methods") and [FutureBuilder](https://api.flutter.dev/flutter/widgets/FutureBuilder-class.html) (obtain the future in `initState`, not in `build()`)
 - **Level:** issue
 - **Remark line:** in `build()`, or in a method that a `build()` calls
+- **Checked by:** the code of the agent
 
 ## P2. `setState` higher in the tree than needed
 

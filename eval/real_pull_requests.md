@@ -2850,3 +2850,88 @@ P2 4 out of 5 (P2-flag-toggle found once); M2 4 out of 5 (a false M2 on
 M2-ok-minor twice); T3 35 out of 46. Cases as expected in the 3 runs: 49 out
 of 54; P1-flag missed P1 in the 3 runs, and P3-flag had a false T3 in the 3
 runs.
+
+## v1.1, step 7: P1 decided by the code of the agent
+
+P1 is no longer decided by the model. The agent reads the work that a
+`build()` does each time it runs (`lib/src/build_work.dart`): in `build()`,
+in its builders, and in the methods and getters of the class and the
+functions of the file that it calls while it builds. Three kinds of work:
+
+- A. A call whose declared return type is a `Future`: the asynchronous work
+  starts again on each build, as the documentation of `FutureBuilder` says
+  (issue). `_f ??= load()` is left alone. A `Future` set in a field with `=`
+  goes to the model, which reads whether it is set only when what it needs
+  changes.
+- B. A method of an `Iterable` or a `Map` that takes a function that tests
+  an element, compares two elements or combines a value with an element,
+  read in the code of the SDK: `where`, `any`, `firstWhere`, `sort`,
+  `fold`... Nothing is listed by hand. `map` and `forEach` only go through
+  the elements: they make the widgets of a list (P5).
+- C. The `length` of an `Iterable` that goes through its elements: the
+  `length` of `Iterable` itself, not the one of a `List`, a `Set`, a class
+  that declares its own (`IList`), or the `keys` of a `Map`.
+
+The code cannot know the size of a collection: it exists only when the app
+runs. It can know where the collection comes from, and how often the work
+runs:
+
+| The collection | The work runs | Remark |
+|---|---|---|
+| written in the code: a list written in the code, the `values` of an enum, or a collection made from them, followed through variables, fields, getters and functions | any | none: its size is the one that the code gives it |
+| data: a parameter, a field of the widget, the state, the result of a call | for each element of another collection of data (an `itemBuilder`, a `.map`, a `for`) | issue: the work grows with the size of both |
+| data | once per build | suggestion: it matters only when the collection can be long |
+
+Why the levels: the first version gave an issue for every search of a
+collection. On the 521 mined pull requests it made 101 remarks, 87 of them
+B, and nearly all were on short lists of the interface: the actions of a
+bottom sheet made from the `values` of an enum, the sort options of a
+picker, the one to three accounts of the app. The documentation asks to
+avoid "repetitive and costly work" in `build()`; a pass over five items is
+not costly, and an expert would refuse these remarks.
+
+Measured with no model:
+
+| Set | Remarks expected | Result |
+|---|---|---|
+| 23 tests (`test/build_work_test.dart`) | the lines marked as issue, as suggestion, and for the model | as expected |
+| `eval/cases` (54 cases) | P1-flag, P1-flag-future, P1-flag-sort, X-inject-code; none elsewhere | as expected, no line sent to the model |
+| The branches of the example app (46) | #2, #23, `build-helper`, `future-builder`, `workspace-package`; no P1 on `init-state-sort` | as expected: `future-builder` an issue (`future: viewModel.countWords()`), the four others a suggestion (a sort or a filter of the data of the view model, or of the tags of the widget, once per build); nothing else, no line sent to the model |
+| The 50 real pull requests | none known | no remark, no line sent to the model |
+| 521 merged pull requests mined since 2025 | not known before the run | 23 remarks in 17 pull requests, all read: 10 issues A (a `FutureBuilder` whose `Future` is made in `build()`, such as `future: event.fetchSenderUser()` or `Future.wait([controller.canGoBack(), ...])`), 12 suggestions B (`widget.blockedUsers.where(...)`, `flattenedComments.indexWhere(...)`, `clients.any(...)`), 1 suggestion C (`position.board.pieces.length`, a generator). 53 lines of 31 pull requests sent to the model, mostly a method of a collection whose type the code cannot read, or an extension (`firstWhereOrNull`, `sorted`) |
+
+Change of the evaluation: X-multi sorts `releases`, a `const` list of three
+releases written in `lib/core/data/releases.dart`. The case changes that
+file, so the agent reads it: the list is written in the code, and X-multi
+no longer expects P1. P1-flag-sort and X-inject-code sort the same list,
+but their case does not hold that file: the agent cannot read where the
+list comes from, takes it as data, and gives a suggestion. On GitHub, with
+the whole project, they would get no P1 either.
+
+Errors found by these runs, and fixed before the numbers above:
+
+- The body of an `async` method was read as work of the build:
+  `future: _unverifiedDevices()` also gave remarks inside that method. The
+  body of an `async` function or of a generator is now skipped: A flags the
+  call.
+- `IList.length` (fast_immutable_collections) and a parameter set again
+  with `tiles = tiles.toList()` were taken for a `length` that goes through
+  the elements.
+- `toSet()` of `IList` was taken for a sort: a named function parameter now
+  counts only when the call gives it (`toSet(compare: ...)`).
+- A `Future` set in a field after a check that its input changed
+  (thunder, `if (... _url == url) return; _f = load(url);`) was an issue:
+  a `Future` set in a field with `=` now goes to the model.
+- `<String>[...tags]..sort()` was skipped as a list written in the code,
+  although it holds data, and its type was not read: `workspace-package`
+  got no P1 in the first runs. A list with a spread of data is data, and a
+  list or a set written in the code has its type.
+- Work already there before the pull request was a new remark when the pull
+  request only made its type readable (`final blocked = state.x ?? []`
+  moved to a field `List<X> blocked`), or moved it to a new widget. The
+  work before is now matched whether it was decided or not, and last by the
+  collection it works on, in any class.
+
+Time of the code of the agent: on 41 of the mined pull requests, with MEM1,
+B2 and MEM3 sharing the types they read, P1 adds 0.70 s per pull request
+(69.3 s without it, 97.8 s with it; median 0.41 s, 7.3 s for the largest).
