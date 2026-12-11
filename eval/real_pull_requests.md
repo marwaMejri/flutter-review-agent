@@ -3090,3 +3090,21 @@ The 3 P1 missed before are fixed by step 7, not by T3. The missed M4 (run
 deprecated_member_use` for the comment that M4 asks for, which names the
 package and when to remove the bridge. Runs 1 and 3 were right. To read in
 the step on robustness.
+
+On GitHub (agent `t3-code`, gemini-3.5-flash-lite), two test pull requests:
+
+- #50, the changes of `feature/notes-search`, `challenge/moved-code` and
+  `challenge/generated-file`, with no test: T3 by the code on
+  `release_detail_view_model.dart:43` (`void search(String query)`, missed
+  by v1 on #7), B2 on `release_detail_view.dart:23`; no T3 on the moved
+  `ReleaseTile` nor on the `.g.dart` file (both false T3 in v1). The same
+  two remarks in the 3 reviews of the pull request. Review: 3 to 4 s.
+- #51, the changes of `feature/release-count`, with its tests: T3 sent to
+  the model with the behaviors, no remark, as expected, in the 2 reviews.
+  Review: 2 to 3 s.
+
+Error found by #51, and fixed: the summary of the review named T3 twice,
+and said that the code checked it ("Rules checked: T3, CONVENTION, T3 (T3
+by the code of the agent)"), when the model judged its lines. A rule is now
+named once, and a rule with lines left to the model is written "T3 by the
+code of the agent, then the model on the lines that the code left to it".

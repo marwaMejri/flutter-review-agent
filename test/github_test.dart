@@ -114,6 +114,31 @@ void main() {
     expect(request['body'], contains('1 remark,'));
   });
 
+  test('names each rule once, with the part of the code of the agent', () {
+    String summary(List<String> rules, List<String> codeRules) =>
+        reviewRequest(<String, Object?>{
+              ...result,
+              'rules': rules,
+              'codeRules': codeRules,
+            }, commitId: 'abc')['body']!
+            as String;
+
+    expect(
+      summary(<String>['P3'], <String>['B2']),
+      contains('Rules checked: P3, B2 (B2 by the code of the agent).'),
+    );
+    // T3 has lines that the code could not decide: the model got them.
+    expect(
+      summary(<String>['T3', 'CONVENTION'], <String>['B2', 'T3']),
+      contains(
+        'Rules checked: T3, CONVENTION, B2 (B2 by the code of the agent; '
+        'T3 by the code of the agent, then the model on the lines that the '
+        'code left to it).',
+      ),
+    );
+    expect(summary(<String>[], <String>['B2']), contains('Rules checked: B2.'));
+  });
+
   test('says when no rule applies', () {
     final Map<String, Object> request = reviewRequest(<String, Object?>{
       'provider': 'groq',

@@ -44,6 +44,29 @@ Map<String, Object> reviewRequest(
   };
 }
 
+/// Which of the [rules] sent to the model the code of the agent also
+/// checked: ` (B2 by the code of the agent; T3 by the code of the agent,
+/// then the model on the lines that the code left to it)`. A rule of
+/// [codeRules] that is also in [rules] had lines that the code could not
+/// decide.
+String _byCode(List<Object?> rules, List<Object?> codeRules) {
+  final List<Object?> onlyCode = <Object?>[
+    for (final Object? rule in codeRules)
+      if (!rules.contains(rule)) rule,
+  ];
+  final List<Object?> both = <Object?>[
+    for (final Object? rule in codeRules)
+      if (rules.contains(rule)) rule,
+  ];
+  final List<String> parts = <String>[
+    if (onlyCode.isNotEmpty) '${onlyCode.join(', ')} by the code of the agent',
+    if (both.isNotEmpty)
+      '${both.join(', ')} by the code of the agent, then the model on the '
+          'lines that the code left to it',
+  ];
+  return parts.isEmpty ? '' : ' (${parts.join('; ')})';
+}
+
 /// The first lines of the review: the model and what was checked.
 String reviewSummary(Map<String, Object?> result) {
   final List<Object?> findings =
@@ -69,9 +92,8 @@ String reviewSummary(Map<String, Object?> result) {
     ..writeln('.')
     ..writeln()
     ..writeln(
-      'Rules checked: ${<Object?>[...rules, ...codeRules].join(', ')}'
-      '${codeRules.isEmpty || rules.isEmpty ? '' : ' (${codeRules.join(', ')} '
-                'by the code of the agent)'}.',
+      'Rules checked: ${<Object?>{...rules, ...codeRules}.join(', ')}'
+      '${rules.isEmpty ? '' : _byCode(rules, codeRules)}.',
     )
     ..write(
       findings.isEmpty
