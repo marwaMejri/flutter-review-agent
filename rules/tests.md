@@ -7,54 +7,67 @@ a test **verifies** the change.
 ## T3. A new case with no test that checks it
 
 - **Check:** code added under `lib/`, and the tests in the same pull request.
-- **Flag when:** the pull request adds a behavior (a new public method, a new
-  branch of an `if` or `switch`, a new screen state, a new button action, a
-  changed condition or computation) and no test in the pull request has a
-  check (an `expect` or a `verify`) on that behavior. Judge from the pull
-  request only: you do not need
-  to see the other tests of the project. One remark for the whole pull
-  request.
+- **Flag when:** the pull request adds a behavior (a condition, a case of a
+  `switch`, a loop, an action run on an event, a change of state, a new
+  public method that computes something) and no test in the pull request has
+  a check (an `expect` or a `verify`) on that behavior. Judge from the pull
+  request only: you do not need to see the other tests of the project. One
+  remark for the whole pull request.
 - **Do not flag when:**
   - the change has no behavior to test: a constant, an import or an export,
     a rename, a comment, a change of padding, color or text style, a widget
-    that only shows a text or an icon with no condition and no action, an
-    animation that only fades, moves or resizes a widget (an
-    `AnimatedBuilder`, a `FadeTransition`) with no condition and no action,
-    a widget wrapped in another one with no new condition, or wiring that
+    that only shows a value, a widget wrapped in another one, or wiring that
     creates, provides or disposes an object (a view model created in
-    `initState` and disposed in `dispose`) with no condition and no action;
+    `initState` and disposed in `dispose`);
   - the pull request moves existing code without changing what it does, for
-    example a part of a screen extracted into a new widget. The call that
-    replaces the removed lines is part of the move;
+    example a part of a screen extracted into a new widget;
   - a test of the pull request has a check (an `expect` or a `verify`) that
     would fail without the new code;
   - the file is generated (`*.g.dart`, `*.freezed.dart`, localizations).
-- **Decide:**
-  1. Look at the added code under `lib/` only, not at the tests. Name each
-     change in a few words, then answer: is each one of these: a constant, an
-     import or an export, a rename, a comment, a style change (padding,
-     color, text style), a widget that only shows a text or an icon with no
-     condition and no action, an animation that only fades, moves or resizes
-     a widget with no condition and no action, a widget wrapped in another
-     one with no new condition, wiring that creates, provides or disposes an
-     object with no condition and no action, or a generated file? If yes, do
-     not flag. If no, go to step 2.
-  2. Does it add a behavior: a new public method, a new branch of an `if` or
-     `switch`, a new screen state, a new button action, a changed condition
-     or computation? If yes, go to step 3. If no, do not flag.
-  3. Is this code moved: does the pull request remove the same code from
-     another place (lines marked `-`), in the same file or in another one? If
-     yes, do not flag. If no, go to step 4.
-  4. Does a test file of this pull request have a check (an `expect` or a
-     `verify`) on that behavior? Answer for each behavior of step 2: if one
-     of them has no such check, the answer is no. A test counts when its
-     check would fail without the new code, even when it reaches the new code
-     through another method: name that check. A test that only runs the new
-     code, with no check on what it changes, does not count. If you cannot
-     name one, the answer is no. You do not need to see the other tests of
-     the project. If yes, do not flag. If no, flag once for the whole pull
-     request, on the added line under `lib/` where the behavior starts, never
-     on a test file.
+- **Decide:** the agent gives the behaviors that the pull request adds, each
+  with its line, and the added checks of its tests.
+  1. For each behavior that the agent gives, is there an added check of a
+     test of this pull request that would fail without it? A test counts
+     when its check would fail without the new code, even when it reaches
+     the new code through another method: name that check. A test that only
+     runs the new code, with no check on what it changes, does not count. If
+     you cannot name one, the answer is no.
+  2. If every behavior has such a check, do not flag. If one of them has
+     none, flag once for the whole pull request, on the line of that
+     behavior, never on a test file.
+- **How the agent checks it:** with the Dart analyzer. The model gets the
+  rule only when the pull request adds checks to its tests, on the lines of
+  the behaviors only.
+  - A behavior, read in the added lines under `lib/` (not the lines that are
+    only re-indented): a condition (the condition of an `if` or a `while`, a
+    `? :`, a `??`, a comparison, `is`, `compareTo`, `&&`, `||`, `!`, also in
+    the argument of a widget, such as `visible: count > 0`, or in a sort; not
+    a choice of style for an argument, between constants of the style classes
+    of Flutter (`Colors`, `Icons`, `FontWeight`, `EdgeInsets`...), values of
+    the theme, `null`, or numbers given to an argument of style (`elevation`,
+    `fontSize`, `width`...), such as `elevation: isIOS ? 0 : 1` or `color:
+    widget.color ?? Colors.grey`; a choice between the values of an `enum` of
+    the app is a behavior); a `switch` or one of its cases; a `for`, `while`
+    or `do` statement (not a `for` in a list of widgets, which only builds
+    them); a function given to an argument named `on...`, or a statement added
+    in one (not an empty function, or a function that the widget is given and
+    only passes on: a field of its class or a parameter, such as
+    `onPressed: onTap` or `onTap: widget.onTap`); `setState`, `notifyListeners` or `emit`; a new public method,
+    function or getter with a body that does more than give the result of one
+    call (`=> _remote.fetch(id)`) or a value (`=> _items`, `=> this`, `=>
+    true`), and that does not return a widget; a changed computation (an added
+    line with `+`, `-`, `*`, `/` that replaces a removed line with one).
+  - Not a behavior: a new `initState`, `dispose` or other method of the life
+    of a widget (a condition or an action in it is one), the methods that
+    describe data (`==`, `hashCode`, `copyWith`, `toJson`), generated files,
+    and moved code: an added line that the pull request also removes, in the
+    same file or in another one, spaces aside.
+  - No behavior: no remark. Behaviors, and no test file of the pull request
+    with an added check (`expect`, `verify`): no test of the pull request can
+    check them, and the remark goes on one of them (a new method, an action or
+    a case first, then a condition), with no model. Behaviors and added
+    checks: the model judges whether the checks test the behaviors, and its
+    remark is kept on the line of a behavior only.
 - **Bad:** a pull request adds an `if (release.isBeta)` branch that shows a
   "Beta" badge. The tests render the screen with a stable release only: the
   new line runs in no test, or it runs but nothing checks the badge.
@@ -65,9 +78,8 @@ a test **verifies** the change.
   widget test.
 - **Level:** suggestion
 - **Remarks:** one per pull request
-- **Only when:** an added line under `lib/` shows a behavior
-- **Confirm:** when a test of the pull request has an added check, or when its only new behavior is a lifecycle method
-- **Triggers:** `file:lib/`
+- **Confirm:** when a test of the pull request has an added check
+- **Checked by:** the code of the agent
 
 ## T4. An appearance test that reads the wrong widget
 

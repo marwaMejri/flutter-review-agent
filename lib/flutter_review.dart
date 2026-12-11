@@ -1,6 +1,7 @@
 /// A pull request review agent for Flutter projects.
 library;
 
+import 'src/added_behavior.dart';
 import 'src/builders.dart';
 import 'src/code_rules.dart';
 import 'src/diff.dart';
@@ -16,6 +17,7 @@ export 'src/code_rules.dart';
 export 'src/context_closures.dart';
 export 'src/build_resources.dart';
 export 'src/build_work.dart';
+export 'src/added_behavior.dart';
 export 'src/disposal.dart' show Undisposed, undisposedObjects;
 export 'src/lists.dart';
 export 'src/changes.dart';
@@ -186,6 +188,16 @@ Future<ReviewResult> review({
     sources,
     deletedFiles: deleted,
   );
+  // The behaviors that the pull request adds, read by the code: given to
+  // the model with T3, which judges whether the added checks test them.
+  final List<String> behaviors = <String>[
+    for (final Behavior b in addedBehaviors(
+      files: files,
+      deleted: deleted,
+      sources: sources,
+    ))
+      '`${b.file}:${b.line}` `${b.code}`: ${behaviorKinds[b.kind]}',
+  ];
 
   final TypeIndex types = TypeIndex(
     read: (String path) => readSource?.call(path),
@@ -300,6 +312,9 @@ Future<ReviewResult> review({
             testExpects: testExpects,
             packages: packages,
             widgetLines: widgetLines,
+            behaviors: partRules.any((Rule r) => r.id == 'T3')
+                ? behaviors
+                : const <String>[],
           ),
         ),
       );
@@ -480,14 +495,10 @@ Future<ReviewResult> review({
     }
   }
 
-  // A rule marked "Only when an added line under lib/ shows a behavior",
-  // such as T3: with no such line, the pull request has nothing to test.
-  final bool behavior = files.any(
-    (DiffFile file) =>
-        inPackage(file.path).startsWith('lib/') &&
-        !isTestFile(file.path) &&
-        (file.addedCode.any(showsBehavior) || changesComputation(file)),
-  );
+  // A rule marked "Only when an added line under lib/ shows a behavior":
+  // with no such behavior (read by the code, see addedBehaviors), the pull
+  // request has nothing to test.
+  final bool behavior = behaviors.isNotEmpty;
   // A CONVENTION remark must cite the ID of a convention of CONVENTIONS.md:
   // a model can invent one. The remark then shows the text of the file.
   final Map<String, String> conventionTexts = hasConventions
@@ -594,15 +605,12 @@ Future<ReviewResult> review({
     }
   }
 
-  // A rule marked "Confirm", such as T3, is asked again, alone, in the two
-  // cases where the model judges: a test of the pull request has an added
-  // check (do these checks test the new code?), or the only new behavior is
-  // a lifecycle method such as `initState()` (is it a behavior, or wiring?).
-  // A model was seen to answer both ways in the same case. The remark is
-  // kept only when the second answer flags it too. When the agent already
-  // gives the lines that no test renders, there is nothing to judge. A
-  // failed second request keeps the remark.
-  final bool onlyLifecycle = _onlyLifecycleBehavior(files);
+  // A rule marked "Confirm", such as T3, is asked again, alone, when a test
+  // of the pull request has an added check (do these checks test the new
+  // code?): a model was seen to answer both ways in the same case. The
+  // remark is kept only when the second answer flags it too. When the agent
+  // already gives the lines that no test renders, there is nothing to judge.
+  // A failed second request keeps the remark.
   final List<Finding> confirmed = <Finding>[];
   final Map<String, String?> secondAnswers = <String, String?>{};
   final Map<String, String> secondFailures = <String, String>{};
@@ -611,8 +619,7 @@ Future<ReviewResult> review({
     final Rule? rule = sent
         .where((Rule r) => r.id == finding.rule && r.confirmWhenChecks)
         .firstOrNull;
-    final bool judged =
-        (testExpects.isNotEmpty && widgetLines.isEmpty) || onlyLifecycle;
+    final bool judged = testExpects.isNotEmpty && widgetLines.isEmpty;
     if (rule == null || !judged) {
       confirmed.add(finding);
       continue;
@@ -629,6 +636,7 @@ Future<ReviewResult> review({
             testExpects: testExpects,
             packages: packages,
             widgetLines: widgetLines,
+            behaviors: rule.id == 'T3' ? behaviors : const <String>[],
           ),
         );
       } on Exception catch (error) {
@@ -849,29 +857,6 @@ bool _inCallback(
   return source != null &&
       rules.any((Rule rule) => rule.id == finding.rule && rule.remarkInBuild) &&
       callbackLines(source).contains(finding.line);
-}
-
-final RegExp _lifecycleMethod = RegExp(
-  r'\b(initState|dispose|didChangeDependencies|didUpdateWidget|deactivate|'
-  r'activate|createState)\s*\(',
-);
-
-/// Whether the only added lines under `lib/` that show a behavior (see
-/// `showsBehavior`) declare a lifecycle method of a `State`, such as
-/// `void initState() {` or `void dispose() {`: a view model created in
-/// `initState` and disposed in `dispose` is wiring, while an `initState`
-/// that calls `load()` is a behavior. The lines inside these methods that
-/// have a condition, a callback or a `setState` are behaviors of their own.
-bool _onlyLifecycleBehavior(List<DiffFile> files) {
-  final List<String> lines = <String>[
-    for (final DiffFile file in files)
-      if (inPackage(file.path).startsWith('lib/') && !isTestFile(file.path))
-        for (final String code in file.addedCode)
-          if (showsBehavior(code)) code,
-  ];
-  return lines.isNotEmpty &&
-      lines.every(_lifecycleMethod.hasMatch) &&
-      !files.any(changesComputation);
 }
 
 /// The lines of every `build()` method of [sources], joined.

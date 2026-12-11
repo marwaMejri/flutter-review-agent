@@ -85,6 +85,7 @@ String buildUserPrompt({
   List<String>? testExpects,
   Map<String, String> packages = const <String, String>{},
   List<String>? widgetLines,
+  List<String> behaviors = const <String>[],
 }) {
   // A fact the model cannot guess wrong: without it, a small model sometimes
   // answers that a test checks a behavior when the pull request has no test.
@@ -206,6 +207,21 @@ String buildUserPrompt({
     buffer.writeln('- and ${expects.length - maxExpects} more.');
   }
   buffer.writeln();
+  // The behaviors that the code of the agent reads (T3): a model took a
+  // constant or a moved widget for a new behavior.
+  if (behaviors.isNotEmpty) {
+    buffer.writeln(
+      'Behaviors that this pull request adds under `lib/`, read by the '
+      'agent (moved code left out):',
+    );
+    for (final String behavior in behaviors.take(maxExpects)) {
+      buffer.writeln('- $behavior');
+    }
+    if (behaviors.length > maxExpects) {
+      buffer.writeln('- and ${behaviors.length - maxExpects} more.');
+    }
+    buffer.writeln();
+  }
   // A fact the model cannot read wrong: a model counted an `expect` on the
   // parsing as a test of a new condition on a screen. Only a test that
   // renders the widget can check such a condition.

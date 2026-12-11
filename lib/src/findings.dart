@@ -408,39 +408,6 @@ String? conventionId(Finding finding) {
   return match == null ? null : 'C${match.group(1)}';
 }
 
-/// Whether an added line of code [code] shows a behavior that a test can
-/// check: a condition, a callback, a loop, an operation on a collection, a
-/// state change, an `await`, or a new method or getter with a body (not
-/// `build()`). A constant, an import, a widget that only shows a text, or a
-/// widget wrapped in another one shows none.
-bool showsBehavior(String code) {
-  final String line = code.trim();
-  if (line.startsWith('//') || line.startsWith('*') || line.startsWith('/*')) {
-    return false;
-  }
-  return <RegExp>[
-    RegExp(r'\bif\s*\('),
-    RegExp(r'\bswitch\s*\('),
-    RegExp(r'\bcase\b'),
-    RegExp(r'(^|\s)\?\s'),
-    RegExp(r'\?\?'),
-    RegExp(r'\bon[A-Z]\w*\s*:'),
-    RegExp(r'\b(for|while)\s*\('),
-    RegExp(
-      r'\.(where|map|sort|fold|reduce|any|every|firstWhere|lastWhere|expand|'
-      r'forEach|whereType)\s*[(<]',
-    ),
-    RegExp(r'\b(setState|notifyListeners|addListener|removeListener)\s*\('),
-    RegExp(r'\.listen\s*\('),
-    RegExp(r'\bawait\b'),
-    RegExp(r'\bget\s+\w+\s*(\{|=>)'),
-    RegExp(
-      r'^(?:[\w<>?,\[\]\s]+\s)?(?!build\b)[a-z_]\w*\s*(?:<[^>]*>)?\s*'
-      r'\([^;]*\)\s*(?:async\s*)?(?:\{|=>)',
-    ),
-  ].any((RegExp pattern) => pattern.hasMatch(line));
-}
-
 /// How many lines the evidence can span: models often copy a whole
 /// statement written on several lines.
 const int evidenceSpan = 6;

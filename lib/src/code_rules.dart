@@ -1,6 +1,7 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 
+import 'added_behavior.dart';
 import 'build_resources.dart';
 import 'build_work.dart';
 import 'context_closures.dart';
@@ -66,6 +67,8 @@ final Map<String, CodeCheck> codeChecks = <String, CodeCheck>{
     sources: i.sources,
     types: i.types,
   ),
+  'T3': (CodeInput i) =>
+      untestedBehaviors(files: i.files, deleted: i.deleted, sources: i.sources),
   'MEM3': (CodeInput i) => longLivedClosures(
     files: i.files,
     deleted: i.deleted,

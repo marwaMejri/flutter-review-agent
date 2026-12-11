@@ -335,30 +335,6 @@ diff --git a/packages/releases/lib/src/features/list/presentation/list_view.dart
     });
   });
 
-  test('sees a changed computation, not a changed constant', () {
-    final List<DiffFile> changed = parseDiff('''
-diff --git a/lib/a.dart b/lib/a.dart
---- a/lib/a.dart
-+++ b/lib/a.dart
-@@ -1,2 +1,2 @@
--int total(int a, int b) => a + b;
-+int total(int a, int b) => a * b;
--const int limit = 5;
-+const int limit = 6;
-''');
-    final List<DiffFile> constant = parseDiff('''
-diff --git a/lib/a.dart b/lib/a.dart
---- a/lib/a.dart
-+++ b/lib/a.dart
-@@ -1,1 +1,1 @@
--const int limit = 5;
-+const int limit = 6;
-''');
-
-    expect(changesComputation(changed.single), isTrue);
-    expect(changesComputation(constant.single), isFalse);
-  });
-
   test('finds the method whose body holds a line', () {
     const String code = '''
 class _ViewState extends State<View> {

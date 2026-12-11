@@ -50,22 +50,16 @@ Every rule has the same parts:
   object that MEM1 flags is one problem, and releasing it also releases the
   closure that MEM3 is about. The model does not get this line.
 - **Only when:** optional. With "an added line under lib/ shows a
-  behavior", as for T3, the agent keeps a remark of the rule only when an
-  added line of code under `lib/` has a condition (`if`, `switch`, `? :`,
-  `??`), a callback (`onPressed:`), a loop or an operation on a collection
-  (`for`, `.where(`, `.map(`), a state change (`setState(`,
-  `notifyListeners(`), an `await`, or a new method or getter with a body
-  other than `build()`; or when an added line with an operator replaces a
-  removed line with an operator, such as `a + b` changed to `a * b`. The
-  model does not get this line.
+  behavior", the agent keeps a remark of the rule only when the pull request
+  adds a behavior under `lib/`, read with the Dart analyzer as for T3 (a
+  condition, a loop, an action, a change of state, a new public method, a
+  changed computation; moved code left out). The model does not get this
+  line.
 - **Confirm:** optional. With "when a test of the pull request has an added
-  check, or when its only new behavior is a lifecycle method", as for T3, a
-  remark of the rule is asked again, with the rule alone, in two cases where
-  the model judges: a test of the pull request has an added `expect` or
-  `verify` (do they test the new code?), or the only added lines that show a
-  behavior declare `initState`, `dispose` or another lifecycle method (is it
-  a behavior, or wiring?). The remark is kept only when the second answer
-  flags it too. This costs one more request, only in these cases. The model
+  check", as for T3, a remark of the rule is asked again, with the rule
+  alone, when a test of the pull request has an added `expect` or `verify`:
+  do they test the new code? The remark is kept only when the second answer
+  flags it too. This costs one more request, only in this case. The model
   does not get this line.
 - **Checked by:** optional. With "the code of the agent", as for P5 and P9, the
   rule is never sent to the model: the agent decides it with the Dart

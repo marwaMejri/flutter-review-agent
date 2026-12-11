@@ -2995,8 +2995,98 @@ installed. Time from the log: the code of the agent 1.6 s, with the
 downloads of 7 packages; the model 5.3 s; the Review step 8.9 s.
 
 On GitHub, after this change (the same test pull request #49 run again,
-agent `p1-code` at `23e78b5`, its new build used): the same two P1 remarks
+agent `p1-code` at `a93ed46`, its new build used): the same two P1 remarks
 by the code, on `release_detail_view.dart:34` and `releases_view.dart:45`;
 no P1 on `release_years.dart`; P1 not sent to the model; T3. Time from the
 log: the code of the agent 1.6 s, with the downloads of 7 packages; the
 model 2.0 s; the Review step 4.7 s.
+
+## v1.1, step 8: T3 decided by the code of the agent
+
+Before this step, T3 was decided by the model in every pull request that
+changed `lib/`. The agent found the behaviors with regular expressions on
+the added lines, and had a special case for the methods of the life of a
+widget. Measured before the change (evaluation of 9 December, 3 runs, and
+the runs on GitHub above):
+
+- false T3: P3-flag in 3 runs out of 3, P3-ok in 2 out of 3; on GitHub #17,
+  #22, #27 and the export of M1-flag;
+- T3 missed: #6, #7, #9, #11;
+- the same pull request got T3 in one run and not in the next.
+
+Now the agent reads the behaviors that the pull request adds under `lib/`
+with the Dart analyzer (`lib/src/added_behavior.dart`): a condition, a
+`switch` or a case, a loop, an action (a function given to an `on...`
+argument, or a statement added in one), a change of state (`setState`,
+`notifyListeners`, `emit`), a new public method, function or getter, a
+changed computation. Moved code, re-indented lines, renames, generated
+files, the methods of the life of a widget and the methods that describe
+data are left out.
+
+| Added behaviors | Added check (`expect`, `verify`) in a test file | Decision |
+|---|---|---|
+| none | any | no T3; the model does not get the rule |
+| yes | none | T3 by the code: one remark, no model |
+| yes | yes | the model judges whether the checks test the behaviors; it gets the list of the behaviors, and its remark is kept only on the line of one of them |
+
+Choices, each measured before it was kept:
+
+- A method that only gives the result of one call (`=> _remote.fetch(id)`)
+  is not a behavior: it passes on a behavior that has its own code. On the
+  521 mined pull requests, 917 such methods are no longer counted, and no
+  decision changes.
+- A widget that only shows a value gets no T3 (`limits/grid-children`,
+  `limits/value-builder`, #16 `loading-placeholder`, which replaces the
+  spinner with a shimmer).
+- A choice of style for an argument is not a behavior: constants of the
+  style classes of Flutter (`Colors`, `Icons`, `FontWeight`,
+  `EdgeInsets`...), values of the theme, `null`, numbers given to an
+  argument of style (`elevation: isIOS ? 0 : 1`). The first version took
+  any `Type.value` for style, and lost a real behavior of lichess mobile
+  (`prefs.inlineNotation ? PgnTreeDisplayMode.inlineNotation :
+  PgnTreeDisplayMode.twoColumn`): only the classes of Flutter are style
+  now, and a value of an `enum` of the app is a behavior.
+- The remark goes on one behavior, in this order: a new method, a getter,
+  an action, a case, a condition, a computation, a loop, a change of state.
+  20 remarks of the corpus, chosen at random, were read: 17 right, 3
+  debatable (two choices of style, a `mounted` guard). 12 remarks that
+  moved with this order were read: 10 better, 2 wrong (`onPressed:
+  onPressed,` and `onDateTimeChanged: (DateTime newDate) {}`). Not a
+  behavior since then: a getter or a method that only gives a value (`=>
+  this`, `=> true`), an empty function, and a function that the widget is
+  given and only passes on (`onPressed: onTap`, `onTap: widget.onTap`).
+
+Errors found by these runs, and fixed before the numbers below: an action
+was put on an `onPressed:` line that the pull request did not change; the
+conditions in the arguments of a widget were missed (`offstage: index >=
+3`); a sort in a build helper was missed (`compareTo`); the body of
+`initState` was skipped; a condition on two lines was counted twice; a
+renamed method was counted as a new one.
+
+Measured with no model:
+
+| Set | Result |
+|---|---|
+| Unit tests | 352, 17 of them in `test/added_behavior_test.dart`; each new test fails with the version before it |
+| `eval/cases` (54 cases) | T3-flag by the code; T3-ok to the model; no T3 on P3-flag and P3-ok; no remark outside the expected or allowed lines, none missed |
+| The branches of the example app (45) | 22 T3 by the code, 8 to the model (tests with added checks), 15 no T3. #6, #7, #9, #11 by the code; no T3 on #17, #22, #25, #27, #28 |
+| The 50 real pull requests | the same decision as v1 on 48; on the 2 others the code is right |
+| 521 merged pull requests mined since 2025 | 310 T3 by the code (60 %), 127 to the model, 84 no T3; median under 0.1 s, 5.1 s for the largest |
+
+The evaluation with the model (gemini-3.5-flash-lite, 3 runs, 162 reviews),
+before (9 December) and after this step:
+
+| | Before | After |
+|---|---|---|
+| False remarks | 7 (5 T3, 2 M2) | 0 |
+| Missed | 4 (3 P1, 1 P2) | 1 (M4) |
+| T3-flag found | 3/3 | 3/3 |
+| Extra remarks, allowed | 86 | 63 |
+| Time of a review: median, most | 2.3 s, 17.8 s | 1.3 s, 5.1 s |
+| Errors | 0 | 0 |
+
+The 3 P1 missed before are fixed by step 7, not by T3. The missed M4 (run
+2 of M4-flag) is not about T3: the model took `// ignore:
+deprecated_member_use` for the comment that M4 asks for, which names the
+package and when to remove the bridge. Runs 1 and 3 were right. To read in
+the step on robustness.

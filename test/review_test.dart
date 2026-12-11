@@ -417,7 +417,7 @@ void main() {
       title: 't',
       text:
           '## T3. t\n\n- **Confirm:** when a test of the pull request has an '
-          'added check, or when its only new behavior is a lifecycle method',
+          'added check',
     );
     const String flagged =
         '{"checks": [], "findings": [{"rule": "T3", "file": "lib/a.dart", '
@@ -481,38 +481,6 @@ void main() {
         'T3 was asked a second time, alone: both answers flag it.',
       );
     });
-
-    test(
-      'is asked again when the only behavior is a lifecycle method',
-      () async {
-        // flutter/samples #2838: a view model created in initState and disposed
-        // in dispose.
-        const String wiring =
-            'diff --git a/lib/b.dart b/lib/b.dart\n'
-            'new file mode 100644\n'
-            '--- /dev/null\n'
-            '+++ b/lib/b.dart\n'
-            '@@ -0,0 +1,6 @@\n'
-            '+class _BState extends State<B> {\n'
-            '+  @override\n'
-            '+  void initState() {\n'
-            '+    super.initState();\n'
-            '+    _model = Model();\n'
-            '+  }\n';
-        const String flaggedHere =
-            '{"checks": [], "findings": [{"rule": "T3", "file": "lib/b.dart", '
-            '"line": 3, "evidence": "void initState() {", "message": "m"}]}';
-        final List<String> prompts = <String>[];
-        final ReviewResult result = await review(
-          diff: wiring,
-          rules: <Rule>[t3],
-          client: clientOf(<String>[flaggedHere, notFlagged], prompts),
-        );
-
-        expect(prompts, hasLength(2));
-        expect(result.accepted, isEmpty);
-      },
-    );
 
     test('is not asked again when no test has an added check', () async {
       final List<String> prompts = <String>[];

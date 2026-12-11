@@ -64,15 +64,11 @@ class Rule {
   bool get checkedByCode => _field('Checked by') == 'the code of the agent';
 
   /// Whether a remark of the rule is asked again when a test of the pull
-  /// request has an added check, or when the only new behavior of the pull
-  /// request is a lifecycle method such as `initState()`, and kept only when
-  /// the second answer flags it too, from `Confirm: when a test of the pull
-  /// request has an added check, or when its only new behavior is a
-  /// lifecycle method`.
+  /// request has an added check, and kept only when the second answer flags
+  /// it too, from `Confirm: when a test of the pull request has an added
+  /// check`.
   bool get confirmWhenChecks =>
-      _field('Confirm') ==
-      'when a test of the pull request has an added check, or when its only '
-          'new behavior is a lifecycle method';
+      _field('Confirm') == 'when a test of the pull request has an added check';
 
   /// Whether a remark of the rule must be on an object that its file does
   /// not dispose (see `disposedOnLine`), from a `Remark line: an object that
@@ -88,7 +84,7 @@ class Rule {
       'in `build()`, or in a method that a `build()` calls';
 
   /// Whether a remark of the rule needs an added line under `lib/` that
-  /// shows a behavior (see `showsBehavior`), from an `Only when` line.
+  /// shows a behavior (see `addedBehaviors`), from an `Only when` line.
   bool get needsBehaviorLine =>
       _field('Only when') == 'an added line under `lib/` shows a behavior';
 
