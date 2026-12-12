@@ -3176,3 +3176,13 @@ before (11 December) and after this step:
 The longest review took 40.9 s (P1-ok-future, run 1, before 5.1 s): 40.4 s
 was the answer of the model, 150 tokens for B4 and P3, not the code of the
 agent; the same case took 1.3 s in each run of 11 December.
+
+On GitHub (agent `p2-code`, gemini-3.5-flash-lite), test pull request #52:
+the branch `limits/repeated-set-state`, where the page of the releases
+shows "Checked 12 s ago", updated by a `Timer.periodic` that calls
+`setState` each second. P2 by the code on `releases_view.dart:27`: the
+`setState` rebuilds the whole `Scaffold`, and only line 54 (`Text('Checked
+$_secondsSinceCheck s ago')`) reads what changes. T3 on the same line (no
+test). No MEM1 (the timer is cancelled in `dispose()`), no B4 (sent to the
+model for `late final Timer`). Summary: "MEM1, P2, T3 by the code of the
+agent". Review: 2 s. The tests of the app still pass with the timer.
