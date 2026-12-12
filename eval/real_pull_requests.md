@@ -3235,3 +3235,31 @@ Measured with `openai/gpt-oss-120b` (Groq), on the Mac, agent `0a42aa0`,
 No change: the two errors of v1 do not come back. The missed convention is
 a judgment of the model on the text of a project, which the code of a
 generic agent cannot decide.
+
+## Full run of v1.1: `gemini-3.5-flash-lite`, on GitHub, agent `main` at `2c0aeb4`, the 46 pull requests
+
+The example app reviews with `flutter-review-agent@main`; an empty commit
+on each branch ran the review again. The test pull requests (#48, #50 to
+#52) were closed; #53 (`limits/repeated-set-state`) is the first P2 of the
+collection. The remarks below are those written for the last commit of
+each pull request.
+
+Expected, as written before ("Expected remarks of the 45 pull requests
+without T3"), with the changes of v1.1: #3 has no P2 (a tap, step 9); #14
+has no T5 (removed); #53 P2. T3: by the code when the pull request adds
+behaviors and no test check, by the model when it adds test checks.
+
+| Pull requests | Result |
+|---|---|
+| #2 P1; #4 P3; #5 P5; #6 P9 (line 49); #7 B2; #8 MEM1; #9 MEM2; #10 MEM3; #11 B4; #12 B5; #13 T4; #15 M2; #16 M3; #17 M4; #22 M1; #23 B5, B2, MEM1, P1; #25 B2; #26 B5 (line 221); #29 B2 (lines 21 and 22); #32 P1; #33 M1; #34 P1; #35 MEM3; #36 P5; #40 B5; #42 B2; #43 MEM1; #44 P9 (line 21); #45 P9 (line 25); #46 P1; #53 P2 | as expected |
+| #30 | the three conventions, lines 10, 54 and 68, confirmed by the second request (the one of line 53 or 54 was missed by gemini in the local checks of v1, and by gpt-oss on 12 December) |
+| T3 by the code | #2, #3, #4, #6 to #12, #23, #26, #29, #30, #32, #34, #35, #37, #40, #42, #43, #46, #53: the 22 branches measured in step 8, and #53 |
+| T3 by the model (the pull request adds test checks) | #5: T3 on `release_detail_view.dart:46`, as expected (missed by v1); no T3 on #14, #18, #19, #20, #21, #24, #38 |
+| No remark | #14, #18, #19, #20, #21, #24, #27, #28, #31 (no model called), #38, #39, #41 |
+| False remarks | none |
+| No review | none |
+
+46 out of 46 pull requests as expected, with no false remark. Review: 1 to
+7 s, from the log of each review. The released v1 (agent `56564bd`) left
+T3 out ("v1 without T3"); v1.1 has it back, and 8 of its rules are decided
+by the code of the agent.
