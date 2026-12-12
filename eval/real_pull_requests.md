@@ -3223,3 +3223,15 @@ remark.** Both were seen with `openai/gpt-oss-120b` on Groq only (#32, #30).
 In the 669 reviews of the evaluations of December with
 gemini-3.5-flash-lite, no rule was answered "flag" without its remark. Not
 changed: a change could only be measured with gpt-oss.
+
+Measured with `openai/gpt-oss-120b` (Groq), on the Mac, agent `0a42aa0`,
+3 runs of each:
+
+| Pull request | In v1 | Now |
+|---|---|---|
+| #32 `limits/build-helper` | no review: the answer was cut by the reasoning of the model | a review in each run (3.9 to 5.9 s): P1 and T3 on `releases_view.dart:56`, by the code; the model gets the conventions only, and its answer is short |
+| #30 `challenge/conventions` | the checks flagged three conventions, the remarks held one | each convention that a check flags has its remark, and the second request flags it too: lines 10 and 11 (a feature imports another feature), line 68 (`Navigator.of(context).push`), in each run; line 11 cites the right convention (error 26 fixed). Missed in each run: "A view only talks to its view model: it never reads a repository" (`context.read<ReleaseRepository>()`, line 53): no check flags it |
+
+No change: the two errors of v1 do not come back. The missed convention is
+a judgment of the model on the text of a project, which the code of a
+generic agent cannot decide.
