@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// One file changed by a pull request, as seen in its diff.
 class DiffFile {
   DiffFile(this.path, {this.deleted = false});
@@ -87,6 +89,42 @@ final RegExp _hunkHeader = RegExp(r'^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@');
 /// Deleted files are left out: there is nothing left to comment on. See
 /// [parseDeletedFiles].
 List<DiffFile> parseDiff(String diff) => _parse(diff).files;
+
+/// The text of a diff file, from its bytes: UTF-8, or UTF-16 with its byte
+/// order mark, as `git diff > pr.diff` writes it in Windows PowerShell 5. A
+/// UTF-8 byte order mark is removed.
+///
+/// Throws a [FormatException] that says how to write the file when the bytes
+/// are neither.
+String decodeDiff(List<int> bytes) {
+  if (bytes.length >= 2 &&
+      ((bytes[0] == 0xFF && bytes[1] == 0xFE) ||
+          (bytes[0] == 0xFE && bytes[1] == 0xFF))) {
+    final bool little = bytes[0] == 0xFF;
+    if (bytes.length.isOdd) {
+      throw const FormatException(
+        'The diff looks like UTF-16 but has an odd number of bytes.',
+      );
+    }
+    return String.fromCharCodes(<int>[
+      for (int i = 2; i < bytes.length; i += 2)
+        little ? bytes[i] | bytes[i + 1] << 8 : bytes[i] << 8 | bytes[i + 1],
+    ]);
+  }
+  final bool utf8Mark =
+      bytes.length >= 3 &&
+      bytes[0] == 0xEF &&
+      bytes[1] == 0xBB &&
+      bytes[2] == 0xBF;
+  try {
+    return utf8.decode(utf8Mark ? bytes.sublist(3) : bytes);
+  } on FormatException {
+    throw const FormatException(
+      'The diff is not UTF-8 or UTF-16. Write it with '
+      '`git diff --output=pr.diff`, which keeps the bytes of git.',
+    );
+  }
+}
 
 /// Reads the files that the diff deletes, with their removed lines. The model
 /// gets them to see where moved code comes from. They have no line to

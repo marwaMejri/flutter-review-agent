@@ -99,7 +99,12 @@ Future<void> main(List<String> arguments) async {
   }
 
   if (options.flag('changes-only')) {
-    _printChanges(await _readDiff(options.option('diff')!), options);
+    try {
+      _printChanges(await _readDiff(options.option('diff')!), options);
+    } on FormatException catch (error) {
+      stderr.writeln(error.message);
+      exitCode = 65;
+    }
     return;
   }
 
@@ -150,7 +155,15 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
-  final String diff = await _readDiff(options.option('diff')!);
+  final String diff;
+  try {
+    diff = await _readDiff(options.option('diff')!);
+  } on FormatException catch (error) {
+    stderr.writeln(error.message);
+    await _writeError(jsonPath, error.message);
+    exitCode = 65;
+    return;
+  }
 
   final List<Rule> rules = readRules(
     rulesFolder: options.option('rules')!,
@@ -290,9 +303,11 @@ Future<void> main(List<String> arguments) async {
   }
 }
 
-Future<String> _readDiff(String path) => path == '-'
-    ? stdin.transform(utf8.decoder).join()
-    : File(path).readAsString();
+Future<String> _readDiff(String path) async => decodeDiff(
+  path == '-'
+      ? <int>[await for (final List<int> chunk in stdin) ...chunk]
+      : await File(path).readAsBytes(),
+);
 
 /// Prints the changes of the pull request, as the Dart analyzer reads them,
 /// with the time it took. They do not change the review yet: they are shown

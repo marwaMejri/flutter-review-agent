@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_review/flutter_review.dart';
 import 'package:test/test.dart';
 
@@ -82,5 +84,54 @@ diff --git a/lib/a.dart b/lib/a.dart
     expect(file.newLineText[10], '  final int x;');
     expect(file.newLineText[12], '  final int w;');
     expect(file.newLineText.containsKey(14), isFalse);
+  });
+
+  group('decodeDiff', () {
+    const String diff =
+        'diff --git a/lib/a.dart b/lib/a.dart\n'
+        '--- a/lib/a.dart\n'
+        '+++ b/lib/a.dart\n'
+        '@@ -1,1 +1,2 @@\n'
+        " const String a = 'é';\n"
+        "+const String b = '→ 😀';\n";
+
+    List<int> utf16(String text, {required bool little}) => <int>[
+      ...little ? <int>[0xFF, 0xFE] : <int>[0xFE, 0xFF],
+      for (final int unit in text.codeUnits)
+        ...little
+            ? <int>[unit & 0xFF, unit >> 8]
+            : <int>[unit >> 8, unit & 0xFF],
+    ];
+
+    test('reads the UTF-16 of Windows PowerShell 5, with CRLF', () {
+      // `git diff > pr.diff` in Windows PowerShell 5: UTF-16 little endian,
+      // with a byte order mark, and CRLF line ends.
+      final String text = decodeDiff(
+        utf16(diff.replaceAll('\n', '\r\n'), little: true),
+      );
+      final DiffFile file = parseDiff(text).single;
+      expect(file.path, 'lib/a.dart');
+      expect(file.addedLines, <int>{2});
+      expect(file.newLineText[2], "const String b = '→ 😀';");
+    });
+
+    test('reads UTF-16 big endian, UTF-8 and UTF-8 with a mark', () {
+      expect(decodeDiff(utf16(diff, little: false)), diff);
+      expect(decodeDiff(utf8.encode(diff)), diff);
+      expect(decodeDiff(<int>[0xEF, 0xBB, 0xBF, ...utf8.encode(diff)]), diff);
+    });
+
+    test('says how to write the file when it is neither', () {
+      expect(
+        () => decodeDiff(latin1.encode("+const String a = 'é';\n")),
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException e) => e.message,
+            'message',
+            contains('git diff --output=pr.diff'),
+          ),
+        ),
+      );
+    });
   });
 }

@@ -153,7 +153,7 @@ built yet), the Action installs Dart and compiles the agent.
 
 ```sh
 dart pub get
-git diff main...my-branch > pr.diff
+git diff main...my-branch --output=pr.diff
 dart run bin/flutter_review.dart --diff pr.diff --project ../my_app \
   --conventions ../my_app/CONVENTIONS.md --provider gemini \
   --model gemini-3.5-flash-lite
@@ -172,7 +172,7 @@ for each rule.
 
 ## How it was tested
 
-- **365 unit tests** (`dart test`): one for each check, fact and placement
+- **368 unit tests** (`dart test`): one for each check, fact and placement
   of the agent.
 - **45 test pull requests** in
   [flutter-review-example](https://github.com/marwaMejri/flutter-review-example/pulls),

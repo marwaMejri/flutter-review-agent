@@ -3186,3 +3186,40 @@ $_secondsSinceCheck s ago')`) reads what changes. T3 on the same line (no
 test). No MEM1 (the timer is cancelled in `dispose()`), no B4 (sent to the
 model for `late final Timer`). Summary: "MEM1, P2, T3 by the code of the
 agent". Review: 2 s. The tests of the app still pass with the timer.
+
+## v1.1, step 10: robustness
+
+**A diff written by Windows PowerShell 5.** `git diff main...my-branch >
+pr.diff`, as the README said, writes UTF-16 with a byte order mark and CRLF
+line ends in Windows PowerShell 5; the agent read the file as UTF-8 and
+stopped: `FileSystemException: Failed to decode data using encoding
+'utf-8'`. The diff is now read from its bytes: UTF-8, UTF-8 with a mark, or
+UTF-16 with its mark (`decodeDiff`). A file that is none of them stops the
+review with a message, also written to the JSON for GitHub: "The diff is
+not UTF-8 or UTF-16. Write it with `git diff --output=pr.diff`". The README
+now writes the diff with `--output`: git writes its own bytes, and no shell
+changes the accents. Checked with the command on the diff of #52 written in
+UTF-16 with CRLF: `--changes-only` reads the same changes as from the
+UTF-8 one. 3 tests.
+
+**M4 and `// ignore:`.** On 11 December, the model took
+`// ignore: deprecated_member_use` for the comment that M4 asks for (M4-flag,
+run 2 of 3). M4 decided by the code was measured, and not kept:
+
+- with "a comment on the line above the bridge", the code flagged the two
+  real migrations to `material_ui` of the mined pull requests, lichess
+  mobile `cf38ecbfd` and thunder `2e42bf10c`, and both were wrong: their
+  reason is written above the `builder:` that holds the bridge ("Packages not
+  yet migrated to `material_ui` ... (e.g. liquid_glass_widgets, fl_chart)"),
+  or in the doc comment of the class;
+- with "a comment in the class or the function that holds the bridge", the
+  code decided nothing: M4-flag, #17 and the two real ones all have a doc
+  comment, and whether it is a reason enough is a matter of words.
+
+M4 stays with the model; it found M4-flag in the 3 runs of 12 December.
+
+**The answer of gpt-oss cut by its reasoning, and a rule flagged with no
+remark.** Both were seen with `openai/gpt-oss-120b` on Groq only (#32, #30).
+In the 669 reviews of the evaluations of December with
+gemini-3.5-flash-lite, no rule was answered "flag" without its remark. Not
+changed: a change could only be measured with gpt-oss.
