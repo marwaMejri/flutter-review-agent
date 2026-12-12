@@ -276,18 +276,8 @@
       ]
     },
     {
-      "name": "P2-flag-toggle",
-      "expected": [
-        {
-          "rule": "P2",
-          "file": "lib/features/settings/settings_page.dart",
-          "lines": [
-            20,
-            35,
-            37
-          ]
-        }
-      ],
+      "name": "P2-ok-toggle",
+      "expected": [],
       "allowed": [
         {
           "rule": "T3",

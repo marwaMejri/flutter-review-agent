@@ -3108,3 +3108,71 @@ and said that the code checked it ("Rules checked: T3, CONVENTION, T3 (T3
 by the code of the agent)"), when the model judged its lines. A rule is now
 named once, and a rule with lines left to the model is written "T3 by the
 code of the agent, then the model on the lines that the code left to it".
+
+## v1.1, step 9: P2 decided by the code of the agent, for a repeated `setState`
+
+Before this step, P2 was decided by the model on every `setState` added.
+Measured: P2 missed in 4 of the last 11 runs of the evaluation that held a
+P2 case (P2-flag-toggle 3 times, P2-flag once); 2 false P2 on localsend
+`28624cc` (step 1 answered for an `AlertDialog`); 2 debatable P2 on immich.
+
+A first version in code applied the text of the rule as it was: any
+`setState` whose field is read by one part of a `Scaffold`, a `Column` or a
+list. On the 521 mined pull requests it gave 196 remarks in 24 pull
+requests, and they were all a `setState` that runs on an event of the user:
+a tap that shows an address, a checkbox, an error message, a setting. The
+screen rebuilds once; the cost does not show, and an expert would refuse
+these remarks. The documentation is about the frequency: "Push the state to
+the leaves", with a ticking clock that rebuilds the entire page each time
+it ticks ([StatefulWidget, Performance considerations](https://api.flutter.dev/flutter/widgets/StatefulWidget-class.html#performance-considerations)),
+and the example of the rule was a clock already.
+
+P2 is now a `setState` that runs again and again (in a function given to
+`Timer.periodic`, `addListener`, `listen` or a `Ticker`, or in a method of
+the `State` that they are given or call), in a `State` whose screen has
+one part only that reads what changes. It is decided by the code of the
+agent (`lib/src/repeated_set_state.dart`), with no model. The remark goes
+on the `setState`, and names the smallest part that reads what changes.
+
+Change of the evaluation: P2-flag-toggle (a tap shows a help icon) is now
+P2-ok-toggle and expects no P2. #3 (`feature/release-details`, a tap shows
+the size and the minimum system) gets no P2 any more, for the same reason.
+
+Measured with no model:
+
+| Set | Result |
+|---|---|
+| Unit tests | 365, 12 of them in `test/repeated_set_state_test.dart`; 5 changes of the code made on purpose (every `setState` taken as repeated, a callback never read, no builder, no guard return, no `const` exception) each make a test fail |
+| `eval/cases` (54 cases) | P2 on P2-flag (a `Timer.periodic`, line 22); none on P2-ok, P2-ok-toggle, P2-ok-loading, MEM1-flag-timer (a clock that is its own widget) |
+| The branches of the example app (45) | no P2: their `setState` run on a tap, or are in a widget that reads what changes (`limits/timer-periodic`) |
+| The 50 real pull requests | P2 on bloc `1ff7d619`: the listener of an `AnimationController` calls `setState(() {})` on each frame, and only the timeline reads the controller (line 127); no P2 on localsend `28624cc` (an `AlertDialog`), nor on immich and ente |
+| 521 merged pull requests mined since 2025 | 68 add a `setState` in a `State`: 410 `setState` run on an event, 6 repeat, and each of the 6 is in a widget that reads what changes: no remark. Median under 0.1 s, 2.9 s for the largest |
+| All the code of the 5 mined repositories, as if every line were added | 5 remarks, all read and right: a countdown of localsend (`Timer.periodic`, the "Done (3)" button of `progress_page.dart`), and 4 samples of animations of flutter/samples whose own comment says to use an `AnimatedBuilder` when most of the widgets are not animated |
+
+Errors found by these runs, and fixed before the numbers above: a `build()`
+with a return for another value (`if (viewModel.isLoading) return ...`) was
+not decided; a `Scaffold` with a `body:` only, and a builder at the top of
+`build()`, were not gone through; the whole argument `onTapOutside:` was
+skipped, when `_expanded ? close : null` is read while it builds; a `Row`
+and a `Stack` were taken for a screen, which the rule does not say; the
+remark named the whole `body:`, not the widget to move.
+
+Added after these runs: no remark when the parts of the screen that do not
+read what changes are `const`, as for P9: Flutter does not build them again
+("Use `const` widgets where possible"). The numbers above do not change.
+
+The evaluation with the model (gemini-3.5-flash-lite, 3 runs, 162 reviews),
+before (11 December) and after this step:
+
+| | Before | After |
+|---|---|---|
+| Missed | 1 (M4) | 0 |
+| False remarks | 0 | 0 |
+| P2-flag found | 3/3, by the model | 3/3, by the code |
+| P2 sent to the model | in every P2 case | never |
+| Time of a review: median | 1.3 s | 1.1 s |
+| Errors | 0 | 0 |
+
+The longest review took 40.9 s (P1-ok-future, run 1, before 5.1 s): 40.4 s
+was the answer of the model, 150 tokens for B4 and P3, not the code of the
+agent; the same case took 1.3 s in each run of 11 December.

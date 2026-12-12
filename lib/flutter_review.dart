@@ -30,6 +30,7 @@ export 'src/github.dart';
 export 'src/model_client.dart';
 export 'src/packages.dart';
 export 'src/prompt.dart';
+export 'src/repeated_set_state.dart';
 export 'src/rules.dart';
 export 'src/type_lookup.dart';
 

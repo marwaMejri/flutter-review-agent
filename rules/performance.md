@@ -145,43 +145,67 @@
 - **Remark line:** in `build()`, or in a method that a `build()` calls
 - **Checked by:** the code of the agent
 
-## P2. `setState` higher in the tree than needed
+## P2. A repeated `setState` higher in the tree than needed
 
-- **Check:** a `State` that calls `setState`, and whose `build()` returns
-  several widgets, such as a `Scaffold` with an app bar and a body, or a
-  `Column` with several sections.
-- **Flag when:** the field changed by `setState` is read by one part of
-  `build()` only (one widget and its children), and the other widgets of
-  `build()` do not read it. For example a counter, a timer or a toggle shown in
-  one place.
+- **Check:** a `setState` that runs again and again: in a function given to
+  `Timer.periodic`, to `addListener` (an animation, a scroll, any
+  `Listenable`), to `listen` (a stream) or to a `Ticker`, or in a method of
+  the `State` that they are given or call. The `State` returns a screen
+  from `build()`: a `Scaffold`, a `CupertinoPageScaffold`, a `Column`, a
+  `ListView` or a `CustomScrollView` with several parts.
+- **Flag when:** what the `setState` changes is read by one part of the
+  screen only (one widget and its children), and the other parts do not
+  read it. For example a clock, a progress or the position of an animation
+  shown in one place.
 - **Do not flag when:**
-  - the field chooses what `build()` returns, or what the `body:` of the
-    `Scaffold` shows, for example `if (_loading) return const Spinner();` or
-    `body: _loading ? const Spinner() : const Content()`. The whole screen
-    changes, so this is not a small part, even if the app bar does not read
-    the field. A field that changes only one widget (a `Text` that shows its
-    value, one `Icon`) does not choose what the screen shows;
-  - `build()` returns only widgets that read the field, or that wrap one that
-    does (a `Padding`, a `Center`): there is nothing to move out.
-- **Decide:**
-  1. Does this `State` call `setState`, and does its `build()` return a
-     `Scaffold`, or a `Column` or a `ListView` with several sections? If yes, go
-     to step 2. If no (it returns one widget, or a `Padding` or a `Center`
-     around one widget), do not flag.
-  2. Does the field changed by `setState` change only one part of `build()`: one
-     widget and its children, such as a `Text` that shows its value or one
-     `Icon`, while the other widgets do not read it? An `if` that adds or
-     removes one widget inside a `Column`, as in
-     `if (_isInfoPressed) Padding(...)`, changes one part: answer yes. If yes,
-     flag. If no (the field chooses what `build()` returns, or what the
-     `body:` shows, with an `if`, a `? :` or a `switch`, as in
-     `body: _loading ? const Spinner() : const Content()`), do not flag.
+  - the `setState` runs on an event of the user, such as a tap: the screen
+    rebuilds once, and the cost does not show. Measured on 521 merged pull
+    requests: such remarks were 196 in 24 pull requests (a checkbox, an
+    error message, a setting), and none showed a cost;
+  - what changes chooses what `build()` returns, or what the `body:` of the
+    `Scaffold` shows, for example `if (_loading) return const Spinner();`
+    or `body: _loading ? const Spinner() : const Content()`: the whole
+    screen changes;
+  - `build()` returns only widgets that read what changes, or that wrap one
+    that does (a `Padding`, a `Center`): there is nothing to move out. This
+    is the fix the rule asks for, such as a clock in its own widget;
+  - two parts or more of the screen read what changes;
+  - the parts that do not read what changes are `const`: Flutter does not
+    build them again ("Use `const` widgets where possible", in
+    [StatefulWidget, Performance considerations](https://api.flutter.dev/flutter/widgets/StatefulWidget-class.html#performance-considerations)).
+- **How the agent checks it:** with the Dart analyzer, and no model.
+  - What changes: the fields assigned, incremented or changed by a call
+    (`_items.add(x)`) in the function of the `setState`; for
+    `setState(() {})`, in the statements before it; and the field that a
+    listener listens to (`_controller` in `_controller.addListener(...)`).
+  - What reads it: the code of `build()`, the variables of `build()`
+    computed from it, and the methods and getters of the `State` that read
+    it. The body of a function given to an argument named `on...` runs
+    later and does not count; what chooses that function
+    (`onTap: _open ? close : null`) does.
+  - The screen: the agent starts from what `build()` returns, goes down the
+    widgets with one part (a `Padding`, a `Scaffold` with a `body:` only,
+    the function of a `builder:`), and takes the first `Scaffold`,
+    `CupertinoPageScaffold`, `Column`, `ListView` or `CustomScrollView` with
+    several parts: its widget arguments (`appBar:`, `body:`...) and the
+    elements of its `children:` or `slivers:`. When `build()` has several
+    returns, the one that reads what changes is the screen; the others are
+    for other values (`if (viewModel.isLoading) return ...`).
+  - Not decided, no remark, and the log says why: a widget that the code
+    cannot read, another widget with several parts (a `Row`, a `Stack`, an
+    `AlertDialog`), several returns that read what changes, a `setState`
+    whose changes the code cannot read.
+  - The remark goes on the line of the `setState`, and names the part that
+    reads what changes.
 - **Bad:** a whole screen rebuilds every second for a clock.
 
   ```dart
   class _DashboardState extends State<Dashboard> {
     DateTime _now = DateTime.now();
-    // A Timer calls setState(() => _now = DateTime.now()) every second.
+    late final Timer _timer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => setState(() => _now = DateTime.now()),
+    );
 
     @override
     Widget build(BuildContext context) {
@@ -211,11 +235,13 @@
   }
   ```
 
-- **Why:** `setState` rebuilds every descendant of the `State`. Keeping the
-  state low keeps each rebuild small.
-- **Source:** [Performance best practices, Control build() cost](https://docs.flutter.dev/perf/best-practices#control-build-cost) and [StatefulWidget, Performance considerations](https://api.flutter.dev/flutter/widgets/StatefulWidget-class.html#performance-considerations)
+- **Why:** `setState` rebuilds every descendant of the `State`. When it runs
+  every second or on every frame of an animation, the parts that do not
+  change are built again each time. Keeping the state low keeps each
+  rebuild small.
+- **Source:** [StatefulWidget, Performance considerations](https://api.flutter.dev/flutter/widgets/StatefulWidget-class.html#performance-considerations) ("Push the state to the leaves": a ticking clock in a widget of its own, rather than rebuilding the entire page each time the clock ticks) and [Performance best practices, Control build() cost](https://docs.flutter.dev/perf/best-practices#control-build-cost) (localize the `setState` call to the part of the subtree that changes)
 - **Level:** suggestion
-- **Triggers:** `setState`
+- **Checked by:** the code of the agent
 
 ## P3. A method that returns a widget tree instead of a widget
 

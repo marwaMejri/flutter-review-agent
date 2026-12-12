@@ -97,7 +97,7 @@ Every rule has the same parts:
 | ID | Rule | File | Level |
 |---|---|---|---|
 | P1 | Expensive work in `build()` | performance.md | issue |
-| P2 | `setState` higher in the tree than needed | performance.md | suggestion |
+| P2 | A repeated `setState` higher in the tree than needed | performance.md | suggestion |
 | P3 | A method that returns a widget tree instead of a widget | performance.md | suggestion |
 | P5 | A long list built without a builder | performance.md | suggestion |
 | P9 | A builder (`AnimatedBuilder`, `ListenableBuilder`, `ValueListenableBuilder`, `TweenAnimationBuilder`) that rebuilds a subtree that does not change | performance.md | issue (suggestion for one widget with nothing inside) |

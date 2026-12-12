@@ -20,7 +20,7 @@ belongs in `analysis_options.yaml`, not here.
 | ID | Rule | Level |
 |---|---|---|
 | P1 | Expensive work in `build()` | issue |
-| P2 | `setState` higher in the tree than needed | suggestion |
+| P2 | A repeated `setState` higher in the tree than needed | suggestion |
 | P3 | A method that returns a widget tree instead of a widget | suggestion |
 | P5 | A long list built without a builder | suggestion |
 | P9 | A builder that rebuilds a subtree that does not change | issue (suggestion for one widget with nothing inside, such as a `Text`) |
@@ -49,11 +49,12 @@ linked), is in [`rules/`](rules/).
 ## How it works
 
 1. **Only the rules that apply are sent.** Each rule has triggers, such as
-   `setState` for P2. A rule with no trigger in the added lines is not sent:
+   `late ` for B4. A rule with no trigger in the added lines is not sent:
    the request is shorter, and there are fewer chances for a false remark.
-   A rule that the code of the agent can decide is never sent: P5 and P9
-   are decided with the Dart analyzer, the same way on every run. MEM1, B2,
-   MEM3 and P1 too: the agent reads the code of the type of each object (in
+   A rule that the code of the agent can decide is never sent: P5, P9 and
+   P2 are decided with the Dart analyzer, the same way on every run, and T3
+   too when the pull request adds no check to its tests. MEM1, B2, MEM3 and
+   P1 too: the agent reads the code of the type of each object (in
    the project, Flutter, the Dart SDK and the packages of pub.dev) to know
    whether it has a `dispose()`, whether it keeps a function that reads
    `context`, or whether a call in `build()` returns a `Future` or sorts,
@@ -171,7 +172,7 @@ for each rule.
 
 ## How it was tested
 
-- **353 unit tests** (`dart test`): one for each check, fact and placement
+- **365 unit tests** (`dart test`): one for each check, fact and placement
   of the agent.
 - **45 test pull requests** in
   [flutter-review-example](https://github.com/marwaMejri/flutter-review-example/pulls),
