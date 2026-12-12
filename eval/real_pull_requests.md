@@ -3263,3 +3263,41 @@ behaviors and no test check, by the model when it adds test checks.
 7 s, from the log of each review. The released v1 (agent `56564bd`) left
 T3 out ("v1 without T3"); v1.1 has it back, and 8 of its rules are decided
 by the code of the agent.
+
+## The hidden set, reviewed once: agent `main` at `2c0aeb4`, gemini-3.5-flash-lite
+
+The 50 pull requests chosen on 26 November, reviewed once on 12 December,
+on the Mac (`eval/results/hidden/run.sh`). Lantern #9367 was not reviewed:
+its merge commit `f4a136820` is no longer in the repository (not on a
+branch, not in the refs of the pull request), and it is not replaced. Before
+the run, the code of the agent was run on the 49 cases to check that it
+finishes (3.6 s at most); its remarks were not read.
+
+49 reviews, none failed. The model was called for 34 of them; for 15, the
+code of the agent decided everything. Review: median 2.3 s, 11.3 s at most.
+No set of expected remarks was written for these pull requests: the result
+says what the remarks are worth, not what was missed. 26 pull requests got
+no remark; the 25 remarks are on the 23 others.
+
+The 25 remarks, each read with its code:
+
+| Verdict | Remarks |
+|---|---|
+| Right (16) | Kazumi #2736 T3 (`popForExternalNavigation`, a new function with logic), #2781 T3 (the comments of an episode cached when its download completes), #2799 T3 (`castVideo` now filters the devices; the remark says "a new method": its parameters changed), #2892 T3 (the tap no longer checks the edit mode); Obtainium #3539 T3 (the new setting toggle, by the model); PiliPlus #3463 T3 (`rcmdSource` maps the old setting), #3517 T3 (the dialog of the source); hiddify #2515 T3 (the flag before a language, by the model); lantern #9369 T3 (a tooltip when one is given); pixez #1392 T3 (star, save and tags on one button), #1437 P3 (`_buildTitleBar`), #1445 T3 (`initialize` creates the manager once); saber #1829 T3 (`moveStrokeToPage`), #1865 T3 (the pen shown as selected), #1870 T3 (the options of a low quality stroke, by the model), #1878 T3 (the colors inverted by a setting) |
+| Debatable (8) | Kazumi #2773 T3 (`AppExit.quit()`, which ends with `exit(0)`); hiddify #2508 T3 (a new case of the list of language names, by the model); lantern #9347 T3 (a text that says whether telemetry is on, by the model), #9352 T3 (a picture chosen by the brightness of the theme); pixez #1412 T3 (`Navigator.pop()` of a close button), #1437 T3 (`windowManager.startDragging()` of a desktop title bar), #1438 T3 (the `paint` of a `CustomPainter`); saber #1823 T3 (the remark is on `Navigator.pop()` of the error dialog, not on the condition that shows it) |
+| Wrong (1) | Kazumi #2736 MEM1: `_dialogs` is a `KazumiDialogController` of `AppDeepLinks`, a singleton that lives as long as the app, and the class has no `dispose()`. The code took `_dialogs.cancel()`, which cancels a task of the dialog, for a release of another object, and wrote "while it disposes its other objects" |
+
+By pull request: 26 with no remark, 14 with right remarks only, 8 with a
+debatable remark and no wrong one, 1 with a wrong remark (Kazumi #2736, its
+T3 right). 48 out of 49 with no wrong remark; 40 out of 49 with nothing to
+object to.
+
+To fix after the hidden set, measured on the other sets (the hidden set is
+not run again):
+
+- MEM1: a call counts as a release only with the verb of its object
+  (`cancel()` of a subscription or a timer, `dispose()` of the others).
+- T3: a method whose parameters change is a changed method, not a new one;
+  the remark goes on a condition before the trivial action of a dialog
+  (`Navigator.pop()`); a look chosen by the theme, with constants of the
+  app (`AppImagePaths`), is not a behavior.
