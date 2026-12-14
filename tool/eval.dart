@@ -132,6 +132,41 @@ Future<void> main(List<String> arguments) async {
         return file.existsSync() ? file.readAsStringSync() : null;
       }
 
+      // The coverage report and the results of the tests of the case, when
+      // it has them (T3), and its test files.
+      final File coverage = File(
+        'eval/files/${evalCase.name}/coverage/lcov.info',
+      );
+      final File testResults = File(
+        'eval/files/${evalCase.name}/test-results.json',
+      );
+      final List<CoverageReport> coverageReports = coverage.existsSync()
+          ? <CoverageReport>[
+              (
+                path: 'coverage/lcov.info',
+                content: coverage.readAsStringSync(),
+              ),
+            ]
+          : const <CoverageReport>[];
+      final List<TestResults> caseResults = testResults.existsSync()
+          ? <TestResults>[
+              (
+                path: 'test-results.json',
+                content: testResults.readAsStringSync(),
+              ),
+            ]
+          : const <TestResults>[];
+      final Directory caseFiles = Directory('eval/files/${evalCase.name}');
+      final List<String> testFiles = caseFiles.existsSync()
+          ? <String>[
+              for (final FileSystemEntity f in caseFiles.listSync(
+                recursive: true,
+              ))
+                if (f is File && f.path.endsWith('_test.dart'))
+                  f.path.substring(caseFiles.path.length + 1),
+            ]
+          : const <String>[];
+
       for (int run = 1; run <= runs; run++) {
         if (pause > Duration.zero) {
           await Future<void>.delayed(pause);
@@ -147,6 +182,9 @@ Future<void> main(List<String> arguments) async {
             client: client,
             readSource: readSource,
             typeSources: typeSources,
+            coverageReports: coverageReports,
+            testResults: caseResults,
+            projectTestFiles: () => testFiles,
           );
         } on ModelException catch (error) {
           stdout.writeln('$label error: $error');

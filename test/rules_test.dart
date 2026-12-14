@@ -194,17 +194,21 @@ diff --git a/lib/app/router.dart b/lib/app/router.dart
   });
 
   test('reads which rules keep one remark per pull request', () {
-    final List<Rule> rules = parseRules(
-      File('rules/tests.md').readAsStringSync(),
-    );
+    final List<Rule> rules = parseRules('''
+## T8. One remark
 
-    final Rule t3 = rules.firstWhere((Rule r) => r.id == 'T3');
-    final Rule t4 = rules.firstWhere((Rule r) => r.id == 'T4');
+- **Remarks:** one per pull request
+- **Confirm:** when a test of the pull request has an added check
 
-    expect(t3.onePerPullRequest, isTrue);
-    expect(t4.onePerPullRequest, isFalse);
-    expect(t3.confirmWhenChecks, isTrue);
-    expect(t4.confirmWhenChecks, isFalse);
+## T9. Many remarks
+
+- **Level:** issue
+''');
+
+    expect(rules.first.onePerPullRequest, isTrue);
+    expect(rules.last.onePerPullRequest, isFalse);
+    expect(rules.first.confirmWhenChecks, isTrue);
+    expect(rules.last.confirmWhenChecks, isFalse);
   });
 
   test('reads the texts that the line of a remark must contain', () {

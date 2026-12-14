@@ -3510,3 +3510,96 @@ lines allowed).
 Set 4 (40 pull requests) is the last measure of v1.1, reviewed once with
 this version. The code of the agent finishes on its 40 cases (7.3 s at
 most); its remarks were not read before the run.
+
+## Set 4, reviewed once: agent `hidden-fixes` at `530eddd`, gemini-3.5-flash-lite
+
+The 40 pull requests of set 4, chosen before the fixes of step 12, reviewed
+once on 14 December (`eval/results/set4/run.sh`). 40 reviews, none failed.
+The model was called for 27 of them. Review: median 2.6 s; 106.6 s at most,
+for open-apex-drama #103: the code of the agent took 1.2 s, and
+`gemini-3.5-flash-lite` did not answer, so the agent went on to
+`gemini-3.8-flash`, which answered (105 s for the model). 21 pull requests
+got no remark; the 26 remarks are on the 19 others.
+
+| Verdict | Remarks |
+|---|---|
+| Right (18) | JellyBoxPlayer #573 T3 (`setAndroidQueueTitle`), #575 T3 (`finishedListening`); OneXray #259 T3 (`saveData`); kgka_Music_hl #118 P9 (`ListenableBuilder` in the `builder` of `AnimatedBuilder(animation: auth)`, which reads nothing of `auth`) and T3 (the progress when the duration is 0), #123 T3 (`sameHash`), #140 T3 (delete the download too, by the model), #172 P9 x4 (`FavoriteIconButton(song: song, auth: auth)` in the `builder` of `AnimatedBuilder(animation: player)`) and T3 (`attachFavoriteControl`); mithka #335 T3 (the keep-alive fallback, by the model); modureader #86 P3 (`_helpBody`, `Column > Text`), #105 T3 (the reading intervals shown, by the model); open-apex-drama #99 T3 (`_indexOfNumber`); storypad #750 T3 (`https://` by default, by the model), #770 T3 (`storyIdsToRenamePlace`, by the model) |
+| Debatable (6) | JellyBoxPlayer #568 T3 (a label chosen by the service, by the model), #571 T3 (`captionInset`, a space of the layout); OneXray #258 T3 (`hostShowsMenu = AppPlatform.isLinux`); kgka_Music_hl #111 T3 (`tiny = constraints.maxHeight < 460`, a size of the layout); memex #461 T3 (`onRefresh` of a `RefreshIndicator`, by the model: the test of the pull request checks `fetchData(forceRefresh: true)`, not the screen); modureader #86 P3 (`_helpLine`, a `Padding > Text` of one line) |
+| Wrong (2) | modureader #105 P9: the `ListTile` reads `Prefs().showReadingIntervals`, and `Prefs()` is given to `listenable:`; the code read only the arguments of `Prefs()` (none) as what the builder listens to. OneXray #294 T3 (by the model): the added test "empty server browser reuses the connection page empty state" sets no server and checks the empty state, so it checks `catalogIsEmpty` |
+
+By pull request: 21 with no remark, 11 with right remarks only, 6 with a
+debatable remark, 2 with a wrong one. 38 out of 40 with no wrong remark;
+32 out of 40 with nothing to object to. Of the remarks: 18 right out of 26,
+6 debatable, 2 wrong.
+
+| | Hidden set | Set 2 | Set 3 | Set 4 |
+|---|---|---|---|---|
+| Pull requests with no wrong remark | 48 / 49 | 48 / 50 | 50 / 50 | 38 / 40 |
+| Pull requests with nothing to object to | 40 / 49 | 43 / 50 | 47 / 50 | 32 / 40 |
+| Right remarks | 16 / 25 | 18 / 25 | 18 / 21 | 18 / 26 |
+
+The evaluation with the model, the same day (agent `530eddd`, 3 runs): 87
+found out of 87, none missed, none invented, no error; M3 is no longer sent
+for M2-ok-minor.
+
+## v1.1, step 14: T3 read in the coverage of the tests, and P9 on `Prefs()`
+
+**Why.** Set 4 had 2 wrong remarks. One was T3 by the model (OneXray #294:
+an added test checks `catalogIsEmpty`, and the model did not see it). The
+T3 of steps 8 to 13 guessed from the diff which code the tests reach: 1,076
+lines of exceptions that each set made longer, the model for the pull
+requests that add tests, and a test counted only when it had an added
+`expect` or `verify` (a helper of the developer, a golden, Patrol, or an
+existing test that gets an added tap were not seen). Which code the tests
+run is not a guess: `flutter test` measures it.
+
+**T3 now** (`lib/src/coverage.dart`, no model):
+
+- It reads the coverage report and the results of one run of the tests on
+  the code of the pull request:
+  `flutter test --coverage --branch-coverage --file-reporter json:test-results.json`.
+  The options were read in the code of `flutter test`
+  (`packages/flutter_tools/lib/src/commands/test.dart`).
+- A remark on a function of `lib/` with added lines that can run, where no
+  line ran; in a function that ran, on a branch with an added line that
+  never ran (`if`, `else`, `case`, `? :`, `catch`; a branch on the line of
+  its condition is read in the blocks of `--branch-coverage`). A branch that
+  only leaves (`return;`) is left out. At most 3 remarks: functions, then
+  `build` methods, then branches, then `catch` blocks.
+- Not measured, with no remark: no report, a report of another version of
+  the code, no test results, a run that did not finish, a test file that
+  did not load, a test file of `test/` that did not run. The integration
+  tests that did not run are named in the remark.
+- The old T3 (`added_behavior.dart`, `added_behavior_test.dart`) is removed.
+
+**P9.** `listenable: Prefs()`: the code read only the arguments of `Prefs()`
+as what the builder listens to; the object made counts too. modureader #105
+has no P9 remark now. 1 test, which fails without the fix.
+
+**Measured on set 4, with no model.** The tests of the 40 pull requests were
+run on the Mac (Flutter 3.50.1) at the commit of their merge
+(`eval/results/set4/coverage2/run_coverage.sh`). 23 could not be measured
+there: 13 because `pub get` needs another version of Flutter (JellyBoxPlayer,
+mithka, memex #491, storypad #750 and #753), 10 because files generated by
+their CI are not in the repository and the tests do not compile
+(OneXray, modureader). In their own CI, the generation runs first.
+
+| Pull requests | T3 |
+|---|---|
+| OneXray #294 (182 test files did not load) | not measured; the wrong remark of the first run (`catalogIsEmpty`) is gone |
+| open-apex-drama (5) | 4 branches never run: the restore of the full screen (#104), 3 branches of `? :` that choose a text (#97, #99) |
+| memex (4) | 5 remarks (#461, #505): `getRecentPkmFiles`, `rebuildAll`, `rebuildPkmFtsIndex` and others that no test calls; the branch `cache == null`, never tried |
+| storypad (3) | 4 remarks (#769, #770): `storyIdsToRenamePlace` and others |
+| kgka_Music_hl (5) | 13 remarks: a project whose tests load 7 files |
+
+26 remarks on 12 pull requests, 5 with none: each is a measured fact,
+checked in the tests of the project for a sample. None is wrong. 4 are of
+little value: the 3 branches of `? :` that choose a text, and the one line
+added to `PlayerController.dispose`. modureader #105 was left out: its tests
+did not end in 30 minutes.
+
+**Limits.** A line that ran is not a result that a test checks: T3 says when
+no test runs code, never that code is tested. Without the report of the
+tests, T3 is not measured.
+
+380 unit tests.

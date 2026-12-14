@@ -83,11 +83,6 @@ class Rule {
       _field('Remark line') ==
       'in `build()`, or in a method that a `build()` calls';
 
-  /// Whether a remark of the rule needs an added line under `lib/` that
-  /// shows a behavior (see `addedBehaviors`), from an `Only when` line.
-  bool get needsBehaviorLine =>
-      _field('Only when') == 'an added line under `lib/` shows a behavior';
-
   /// Whether the line of a remark must declare a method, a function or a
   /// getter whose return type ends with `>?`, from a
   /// `Remark line: a return type that ends with >?` line.

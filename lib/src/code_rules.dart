@@ -1,11 +1,11 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 
-import 'added_behavior.dart';
 import 'added_packages.dart';
 import 'build_resources.dart';
 import 'build_work.dart';
 import 'context_closures.dart';
+import 'coverage.dart';
 import 'diff.dart';
 import 'disposal.dart';
 import 'findings.dart';
@@ -24,13 +24,15 @@ typedef CodeDecision = ({bool applies, List<Finding> findings, String reason});
 
 /// What a check of the code of the agent gets: the files of the pull
 /// request and the files it deletes, their code after it, a way to read the
-/// other files of the project, and the types of the project.
+/// other files of the project, the types of the project, and the lines that
+/// its tests ran (null with no coverage report).
 typedef CodeInput = ({
   List<DiffFile> files,
   List<DiffFile> deleted,
   Map<String, String> sources,
   String? Function(String path) read,
   TypeIndex types,
+  Coverage? coverage,
 });
 
 /// What a check of the code of the agent answers: a [CodeDecision], and the
@@ -73,8 +75,9 @@ final Map<String, CodeCheck> codeChecks = <String, CodeCheck>{
     sources: i.sources,
     types: i.types,
   ),
-  'T3': (CodeInput i) =>
-      untestedBehaviors(files: i.files, deleted: i.deleted, sources: i.sources),
+  'T3': (CodeInput i) => _decided(
+    untestedCode(files: i.files, sources: i.sources, coverage: i.coverage),
+  ),
   'MEM3': (CodeInput i) => longLivedClosures(
     files: i.files,
     deleted: i.deleted,
@@ -275,8 +278,9 @@ String? _built(Expression e) {
 }
 
 /// The objects that a builder listens to, as code: the expression given to
-/// it, the elements of a list (`Listenable.merge([a, b])`), or the
-/// arguments of a construction (`CurvedAnimation(parent: _controller)`).
+/// it, the elements of a list (`Listenable.merge([a, b])`), or a
+/// construction and its arguments (`Prefs()`,
+/// `CurvedAnimation(parent: _controller)`).
 List<String> _listened(Expression e) {
   if (e is ListLiteral) {
     return <String>[
@@ -289,7 +293,11 @@ List<String> _listened(Expression e) {
           (e.target == null || e.target is SimpleIdentifier) &&
           _built(e) != null &&
           isTypeName(_built(e)!))) {
+    // The object made is listened to too: `listenable: Prefs()`, where
+    // `Prefs()` gives the same object each time, and a widget that reads
+    // `Prefs().showIntervals` reads what changes.
     return <String>[
+      e.toSource(),
       for (final Argument argument in argumentsOf(e)!.arguments)
         ..._listened(argument.argumentExpression),
     ];

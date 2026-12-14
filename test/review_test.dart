@@ -584,8 +584,7 @@ void main() {
     expect(result.rejected.single.reason, 'B2 is on the same line');
   });
 
-  test('refuses T3 when no added line shows a behavior, and invented '
-      'conventions', () async {
+  test('refuses invented conventions', () async {
     final ModelClient client = ModelClient(
       provider: 'test-provider',
       baseUrl: 'https://example.com/v1/',
@@ -599,8 +598,6 @@ void main() {
                 'message': <String, String>{
                   'content':
                       '{"checks": [], "findings": ['
-                      '{"rule": "T3", "file": "lib/a.dart", "line": 11, '
-                      '"evidence": "final int z;", "message": "m"}, '
                       '{"rule": "CONVENTION", "file": "lib/a.dart", '
                       '"line": 11, "evidence": "final int z;", "message": "m", '
                       '"convention": "[C1]"}, '
@@ -618,22 +615,13 @@ void main() {
 
     final ReviewResult result = await review(
       diff: sampleDiff,
-      rules: <Rule>[
-        Rule(
-          id: 'T3',
-          title: 't',
-          text:
-              '## T3. t\n\n- **Only when:** an added line under `lib/` '
-              'shows a behavior',
-        ),
-      ],
+      rules: const <Rule>[],
       client: client,
       conventions: '## Names\n- Fields are named x.',
     );
 
     expect(result.accepted.single.convention, 'Fields are named x.');
     expect(result.rejected.map((RejectedFinding r) => r.reason), <String>[
-      'no added line under lib/ shows a behavior',
       'convention not found in the conventions',
     ]);
   });

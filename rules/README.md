@@ -25,7 +25,7 @@ Every rule has the same parts:
   `suggestion` (an improvement the author can decide on).
 - **Remarks:** optional. `one per pull request`: the agent keeps the first
   remark of the rule and refuses the others. For a rule about the whole pull
-  request, such as a missing test. `one per field`: the agent keeps the first
+  request. `one per field`: the agent keeps the first
   remark of the rule for each field, for MEM2: the field that stores a
   `BuildContext` and the line that assigns it are one problem. The model does
   not get this line.
@@ -49,14 +49,8 @@ Every rule has the same parts:
   created in `build()` is B2, never MEM1. MEM3 has `MEM1`: a timer or an
   object that MEM1 flags is one problem, and releasing it also releases the
   closure that MEM3 is about. The model does not get this line.
-- **Only when:** optional. With "an added line under lib/ shows a
-  behavior", the agent keeps a remark of the rule only when the pull request
-  adds a behavior under `lib/`, read with the Dart analyzer as for T3 (a
-  condition, a loop, an action, a change of state, a new public method, a
-  changed computation; moved code left out). The model does not get this
-  line.
 - **Confirm:** optional. With "when a test of the pull request has an added
-  check", as for T3, a remark of the rule is asked again, with the rule
+  check", a remark of the rule is asked again, with the rule
   alone, when a test of the pull request has an added `expect` or `verify`:
   do they test the new code? The remark is kept only when the second answer
   flags it too. This costs one more request, only in this case. The model
@@ -107,7 +101,7 @@ Every rule has the same parts:
 | MEM3 | A long-lived closure that captures `context` | memory.md | issue |
 | B4 | A `late` variable checked for initialization | dart.md | issue |
 | B5 | A nullable `Future`, `Stream` or collection returned | dart.md | suggestion |
-| T3 | A new case with no test that checks it | tests.md | suggestion |
+| T3 | New code that no test runs | tests.md | suggestion |
 | T4 | An appearance test that reads the wrong widget | tests.md | issue |
 | M1 | An `export` of the SDK Material or Cupertino | ../packs/material_ui_migration.md | issue |
 | M2 | A dependency that can bring in, or keep out, `material_ui` | ../packs/material_ui_migration.md | issue |

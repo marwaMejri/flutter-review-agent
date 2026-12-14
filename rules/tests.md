@@ -1,103 +1,92 @@
 # Test rules
 
-The pipeline already checks that the tests pass and that the changed lines run
-during the tests (coverage). These rules check what coverage cannot see: that
-a test **verifies** the change.
+T3 reads the coverage report and the results of the tests: which added
+lines and branches ran. T4 checks what coverage cannot see: that a test of
+the appearance reads the right widget.
 
-## T3. A new case with no test that checks it
+## T3. New code that no test runs
 
-- **Check:** code added under `lib/`, and the tests in the same pull request.
-- **Flag when:** the pull request adds a behavior (a condition, a case of a
-  `switch`, a loop, an action run on an event, a change of state, a new
-  public method that computes something) and no test in the pull request has
-  a check (an `expect` or a `verify`) on that behavior. Judge from the pull
-  request only: you do not need to see the other tests of the project. One
-  remark for the whole pull request.
+- **Check:** the functions under `lib/` where the pull request adds lines,
+  with the coverage report and the results of the tests, run on the code of
+  the pull request:
+  `flutter test --coverage --branch-coverage --file-reporter json:test-results.json`.
+- **Flag when:**
+  - a function (a method, a getter, a constructor, a function out of a
+    class) gets added lines that can run, and none of them ran in the tests:
+    a new function that no test calls, a file that no test loads;
+  - in a function that ran, a branch that holds an added line never ran:
+    the branch of an `if` or its `else`, a `case`, a branch of `? :`, a
+    `catch` block.
 - **Do not flag when:**
-  - the change has no behavior to test: a constant, an import or an export,
-    a rename, a comment, a change of padding, color or text style, a widget
-    that only shows a value, a widget wrapped in another one, or wiring that
-    creates, provides or disposes an object (a view model created in
-    `initState` and disposed in `dispose`);
-  - the pull request moves existing code without changing what it does, for
-    example a part of a screen extracted into a new widget;
-  - a test of the pull request has a check (an `expect` or a `verify`) that
-    would fail without the new code;
-  - the file is generated (`*.g.dart`, `*.freezed.dart`, localizations).
-- **Decide:** the agent gives the behaviors that the pull request adds, each
-  with its line, and the added checks of its tests.
-  1. For each behavior that the agent gives, is there an added check of a
-     test of this pull request that would fail without it? A test counts
-     when its check would fail without the new code, even when it reaches
-     the new code through another method: name that check. A test that only
-     runs the new code, with no check on what it changes, does not count. If
-     you cannot name one, the answer is no.
-  2. If every behavior has such a check, do not flag. If one of them has
-     none, flag once for the whole pull request, on the line of that
-     behavior, never on a test file.
-- **How the agent checks it:** with the Dart analyzer. The model gets the
-  rule only when the pull request adds checks to its tests, on the lines of
-  the behaviors only.
-  - A behavior, read in the added lines under `lib/` (not the lines that are
-    only re-indented): a condition (the condition of an `if` or a `while`, a
-    `? :`, a `??`, a comparison, `is`, `compareTo`, `&&`, `||`, `!`, also in
-    the argument of a widget, such as `visible: count > 0`, or in a sort; not
-    a choice of style for an argument, between constants of the style classes
-    of Flutter (`Colors`, `Icons`, `FontWeight`, `EdgeInsets`...), values of
-    the theme, `null`, or numbers given to an argument of style (`elevation`,
-    `fontSize`, `width`...), such as `elevation: isIOS ? 0 : 1` or `color:
-    widget.color ?? Colors.grey`; a choice between the values of an `enum` of
-    the app is a behavior; not a look chosen by the brightness of the theme
-    alone, such as `Theme.of(context).brightness == Brightness.dark ? dark :
-    light`, which a setting of the app joined to it makes a behavior); a
-    `switch` or one of its cases; a `for`, `while` or `do` statement (not a
-    `for` in a list of widgets, which only builds them); a function given to
-    an argument named `on...`, or a statement added in one (not an empty
-    function, a function that the widget is given and only passes on: a field
-    of its class or a parameter, such as `onPressed: onTap` or `onTap:
-    widget.onTap`, nor a function that only closes the screen with no value,
-    such as `() => Navigator.of(context).pop()`: closing with a value,
-    `context.pop(choice)`, gives a result, and is one); `setState`,
-    `notifyListeners` or `emit`; a new public method, function or getter with
-    a body that does more than give the result of one call (`=>
-    _remote.fetch(id)`) or a value (`=> _items`, `=> this`, `=> true`), and
-    that does not return a widget; a method that the file had before, with
-    other parameters, is a changed method, not a new one; a changed
-    computation (an added line with `+`, `-`, `*`, `/` that replaces a removed
-    line with one).
-  - Not a behavior: a new `initState`, `dispose`, `paint` or other method of
-    the life of a widget (a condition or an action in it is one), the methods
-    that describe data (`==`, `hashCode`, `copyWith`, `toJson`) or compare an
-    old object with the new one (`shouldRepaint`, `updateShouldNotify`),
-    generated files, and moved code: an added line that the pull request also
-    removes, in the same file or in another one, spaces aside. Not a behavior
-    either: a `copyWith` by another name (a method that gives a new object of
-    its class from its parameters, `mode: mode ?? this.mode`), a method that
-    only sets values (`=> _limit = value`,
-    `=> state = state.copyWith(limit: value)`, `{ _view = view; _rect = rect;
-    }`), a method that only gives a text made of values
-    (`=> 'assets/$type.svg'`), the guard that Flutter asks
-    for after an `await` (`if (!mounted) return;`, `if (context.mounted)`),
-    and an entry that gives a literal, added to a `switch` that is already
-    there (`'ko' => '한국어'` in a table of languages); a new `switch` is a
-    decision, even of literals.
-  - No behavior: no remark. Behaviors, and no test file of the pull request
-    with an added check (`expect`, `verify`): no test of the pull request can
-    check them, and the remark goes on one of them (a new method, an action or
-    a case first, then a condition), with no model. Behaviors and added
-    checks: the model judges whether the checks test the behaviors, and its
-    remark is kept on the line of a behavior only.
-- **Bad:** a pull request adds an `if (release.isBeta)` branch that shows a
-  "Beta" badge. The tests render the screen with a stable release only: the
-  new line runs in no test, or it runs but nothing checks the badge.
-- **Good:** a widget test renders a beta release and checks
-  `expect(find.text('Beta'), findsOneWidget)`.
-- **Why:** coverage says that a line ran, not that its result was checked.
-- **Source:** team rule of this project: every case needs a unit test or a
-  widget test.
+  - one added line of the function ran, and each added branch ran;
+  - the branch only leaves (`return;`, `break;`, `continue;`): it has no
+    result to check;
+  - the added lines cannot run: a comment, a declaration, an import, a field
+    with no value, a class with no code;
+  - the file is generated (`*.g.dart`, `*.freezed.dart`, localizations), is
+    a test, or the lines are kept out of the coverage by the developer
+    (`// coverage:ignore-line`, `// coverage:ignore-start` and
+    `// coverage:ignore-end`, `// coverage:ignore-file`);
+  - the report or the results cannot be trusted (see below): T3 is then not
+    measured, and the log says why.
+- **Decide:**
+  1. Can the report of the package be trusted? If no, do not flag: T3 is
+     not measured.
+  2. Does the function have an added line that can run? If no, do not flag.
+  3. Did one of these lines run in the tests? If no, flag the function. If
+     yes, go to step 4.
+  4. Does an added line sit in a branch where no line ran, and that does not
+     only leave? If yes, flag the branch. If no, do not flag.
+- **How the agent checks it:** with the Dart analyzer, the coverage report
+  and the test results, and no model.
+  - The report (`--coverage`, or the `coverage` input of the action): the
+    lcov file that `flutter test --coverage` writes, `coverage/lcov.info`.
+    The results (`--test-results`, or the `test-results` input): the JSON
+    that `--file-reporter json:test-results.json` writes. Each one belongs
+    to the package whose `pubspec.yaml` is in the nearest folder above it:
+    in a monorepo, one report and one results file for each package.
+  - Not measured, for the whole pull request, when there is no report, or
+    when the report holds a file that the project does not have, or gives
+    as a line that runs a line past the end of its file, an empty line or a
+    comment: it was written for another version of the code. Generated
+    files are not looked at for this: the tests can write them again.
+  - Not measured, for a package, when it has no report or no results, when
+    the results do not end with the `done` event of a finished run, when a
+    test file did not load (a test that does not compile), or when a test
+    file under its `test/` did not run: the code that these tests run would
+    look like code that no test runs.
+  - The tests under `integration_test/` need a device: when they did not
+    run, the remark says so. Their report, when the CI makes one, is read
+    like the others.
+  - The lines that can run: the lines that the report gives for the file. A
+    file that the report does not hold was loaded by no test: the lines of
+    the bodies of its functions that hold code can run, and none ran.
+  - A branch never ran when none of its own lines ran, or, for a branch that
+    starts on the line of its condition (`if (cached != null) return
+    cached;`), when the block of `--branch-coverage` that starts on that line
+    never ran. A branch in a function written inside, such as a `builder`,
+    counts when that function ran.
+  - At most 3 remarks for a pull request: the functions first, then the
+    `build` methods, then the branches, then the `catch` blocks; the largest
+    first. The third names the others. The remark goes on the first added
+    line that never ran.
+  - The report says that a line ran, not that a test checked its result.
+    T3 never says that code is tested: it says when no test runs it.
+- **Bad:** a pull request adds `Prices.discount()`. No test calls it: none of
+  its lines ran in the tests. Or the tests call it with `discount(50)` only:
+  the branch of `if (total > 100)` never ran.
+- **Good:** a test calls `discount(150)` and `discount(50)`, and checks both
+  results.
+- **Why:** code that no test runs can break with no test failing. The
+  coverage report says it exactly, where a reading of the diff can only
+  guess which code the tests reach.
+- **Source:** [Flutter testing](https://docs.flutter.dev/testing/overview)
+  and the options of `flutter test` (`--coverage`, `--branch-coverage`,
+  `--file-reporter`); the lcov format of
+  [package:coverage](https://pub.dev/packages/coverage), which also reads
+  the `// coverage:ignore-...` comments; the JSON of the test results:
+  [JSON reporter](https://dart.dev/go/test-docs/json_reporter.md)
 - **Level:** suggestion
-- **Remarks:** one per pull request
-- **Confirm:** when a test of the pull request has an added check
 - **Checked by:** the code of the agent
 
 ## T4. An appearance test that reads the wrong widget

@@ -1,9 +1,9 @@
 /// A pull request review agent for Flutter projects.
 library;
 
-import 'src/added_behavior.dart';
 import 'src/builders.dart';
 import 'src/code_rules.dart';
+import 'src/coverage.dart';
 import 'src/diff.dart';
 import 'src/findings.dart';
 import 'src/model_client.dart';
@@ -15,9 +15,9 @@ import 'src/type_lookup.dart';
 export 'src/builders.dart';
 export 'src/code_rules.dart';
 export 'src/context_closures.dart';
+export 'src/coverage.dart';
 export 'src/build_resources.dart';
 export 'src/build_work.dart';
-export 'src/added_behavior.dart';
 export 'src/added_packages.dart';
 export 'src/disposal.dart' show Undisposed, undisposedObjects;
 export 'src/lists.dart';
@@ -108,6 +108,10 @@ bool isReviewed(String path) =>
 /// [typeSources] says where the code of the types of Flutter, of the Dart
 /// SDK and of the packages is read (MEM1); with none, only the types of the
 /// project and of the Dart SDK that runs the agent are read.
+/// [coverageReports] are the coverage reports of the tests of the project,
+/// [testResults] the results of the same run of the tests, and
+/// [projectTestFiles] lists the test files of the project (T3): with no
+/// report, T3 is not measured.
 Future<ReviewResult> review({
   required String diff,
   required List<Rule> rules,
@@ -116,6 +120,9 @@ Future<ReviewResult> review({
   String? Function(String path)? readSource,
   List<String> Function()? projectFiles,
   TypeSources? typeSources,
+  List<CoverageReport> coverageReports = const <CoverageReport>[],
+  List<TestResults> testResults = const <TestResults>[],
+  List<String> Function()? projectTestFiles,
 }) async {
   final List<DiffFile> files = parseDiff(diff)
       .where((DiffFile file) => isReviewed(file.path))
@@ -191,17 +198,6 @@ Future<ReviewResult> review({
     sources,
     deletedFiles: deleted,
   );
-  // The behaviors that the pull request adds, read by the code: given to
-  // the model with T3, which judges whether the added checks test them.
-  final List<String> behaviors = <String>[
-    for (final Behavior b in addedBehaviors(
-      files: files,
-      deleted: deleted,
-      sources: sources,
-    ))
-      '`${b.file}:${b.line}` `${b.code}`: ${behaviorKinds[b.kind]}',
-  ];
-
   final TypeIndex types = TypeIndex(
     read: (String path) => readSource?.call(path),
     packages: packages,
@@ -221,6 +217,14 @@ Future<ReviewResult> review({
     sources: sources,
     read: (String path) => readSource?.call(path),
     types: types,
+    coverage: codeRules.any((Rule r) => r.id == 'T3')
+        ? readCoverage(
+            coverageReports,
+            (String path) => sources[path] ?? readSource?.call(path),
+            results: testResults,
+            testFiles: projectTestFiles?.call() ?? const <String>[],
+          )
+        : null,
   );
   Map<Rule, CodeAnswer> decide() => <Rule, CodeAnswer>{
     for (final Rule rule in codeRules) rule: codeChecks[rule.id]!(input),
@@ -315,9 +319,6 @@ Future<ReviewResult> review({
             testExpects: testExpects,
             packages: packages,
             widgetLines: widgetLines,
-            behaviors: partRules.any((Rule r) => r.id == 'T3')
-                ? behaviors
-                : const <String>[],
           ),
         ),
       );
@@ -498,10 +499,6 @@ Future<ReviewResult> review({
     }
   }
 
-  // A rule marked "Only when an added line under lib/ shows a behavior":
-  // with no such behavior (read by the code, see addedBehaviors), the pull
-  // request has nothing to test.
-  final bool behavior = behaviors.isNotEmpty;
   // A CONVENTION remark must cite the ID of a convention of CONVENTIONS.md:
   // a model can invent one. The remark then shows the text of the file.
   final Map<String, String> conventionTexts = hasConventions
@@ -518,14 +515,7 @@ Future<ReviewResult> review({
   });
   final List<Finding> checkedKept = <Finding>[];
   for (final Finding finding in kept) {
-    final bool needsBehavior = sent.any(
-      (Rule rule) => rule.id == finding.rule && rule.needsBehaviorLine,
-    );
-    if (needsBehavior && !behavior) {
-      rejected.add(
-        RejectedFinding(finding, 'no added line under lib/ shows a behavior'),
-      );
-    } else if (_inCallback(finding, sent, sources)) {
+    if (_inCallback(finding, sent, sources)) {
       rejected.add(
         RejectedFinding(
           finding,
@@ -639,7 +629,6 @@ Future<ReviewResult> review({
             testExpects: testExpects,
             packages: packages,
             widgetLines: widgetLines,
-            behaviors: rule.id == 'T3' ? behaviors : const <String>[],
           ),
         );
       } on Exception catch (error) {

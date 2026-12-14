@@ -16,10 +16,16 @@
 #           with:
 #             ref: ${{ github.event.pull_request.head.sha }}
 #             fetch-depth: 0
+#         - uses: subosito/flutter-action@v2
+#         - run: flutter test --coverage --branch-coverage --file-reporter json:test-results.json
 #         - uses: marwaMejri/flutter-review-agent@v1
 #           with:
 #             provider: gemini
 #             api-key: ${{ secrets.FLUTTER_REVIEW_API_KEY }}
+#             coverage: coverage/lcov.info
+#             test-results: test-results.json
+#
+# The tests are optional: without them, T3 is not measured.
 #
 # A pull request from a fork gets no review: GitHub does not pass secrets to
 # workflows triggered from a fork.
@@ -50,6 +56,14 @@ inputs:
     description: Path of the project conventions. They are read from the base branch, so a pull request cannot change them for its own review.
     required: false
     default: CONVENTIONS.md
+  coverage:
+    description: Coverage reports of the tests, separated by spaces, as `flutter test --coverage --branch-coverage` writes them (coverage/lcov.info), run on the code of the pull request before this step. T3 reads which added lines and branches ran. Empty, T3 is not measured.
+    required: false
+    default: ''
+  test-results:
+    description: Results of the same run of the tests, separated by spaces, as `flutter test --file-reporter json:test-results.json` writes them. T3 checks in them that every test file loaded and ran. Empty, T3 is not measured.
+    required: false
+    default: ''
   github-token:
     description: Token used to write the review.
     required: false
@@ -152,6 +166,8 @@ runs:
         FLUTTER_REVIEW_MODEL: ${{ inputs.model }}
         FLUTTER_REVIEW_BASE_URL: ${{ inputs.base-url }}
         PACKS: ${{ inputs.packs }}
+        COVERAGE: ${{ inputs.coverage }}
+        TEST_RESULTS: ${{ inputs.test-results }}
         AGENT: ${{ steps.build.outputs.agent }}
       run: |
         args=(--diff "$RUNNER_TEMP/pull_request.diff" --project "$GITHUB_WORKSPACE" --json "$RUNNER_TEMP/review.json" --packages-cache "$RUNNER_TEMP/pub-packages")
@@ -172,6 +188,12 @@ runs:
         fi
         for pack in $PACKS; do
           args+=(--pack "$pack")
+        done
+        for report in $COVERAGE; do
+          args+=(--coverage "$report")
+        done
+        for results in $TEST_RESULTS; do
+          args+=(--test-results "$results")
         done
         # A failed review must not fail the job: the next step writes why on
         # the pull request.

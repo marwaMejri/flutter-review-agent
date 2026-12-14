@@ -33,6 +33,49 @@ class _NewBadgeState extends State<NewBadge> {
       expect(staticWidgets(code), <String>['9 DecoratedBox']);
     });
 
+    test('reads the object made in listenable:, such as Prefs()', () {
+      // modureader #105: `Prefs()` gives the same object each time, and the
+      // `ListTile` reads `Prefs().showReadingIntervals`.
+      const String reads = '''
+class A {
+  Widget showReadingIntervals() {
+    return ListenableBuilder(
+      listenable: Prefs(),
+      builder: (context, _) {
+        return ListTile(
+          title: const Text('Intervals'),
+          trailing: Switch(
+            value: Prefs().showReadingIntervals,
+            onChanged: (value) => Prefs().showReadingIntervals = value,
+          ),
+        );
+      },
+    );
+  }
+}
+''';
+      expect(staticWidgets(reads), isEmpty);
+      // The counter-case: a widget that does not read `Prefs()`.
+      const String readsNothing = '''
+class A {
+  Widget showReadingIntervals() {
+    return ListenableBuilder(
+      listenable: Prefs(),
+      builder: (context, _) {
+        return Column(
+          children: <Widget>[
+            Text(Prefs().title),
+            ListTile(title: Text(label)),
+          ],
+        );
+      },
+    );
+  }
+}
+''';
+      expect(staticWidgets(readsNothing), <String>['9 ListTile']);
+    });
+
     test('is none when every widget reads the value or is const', () {
       // Pull request #7: the value is read in a string interpolation.
       const String value = r'''

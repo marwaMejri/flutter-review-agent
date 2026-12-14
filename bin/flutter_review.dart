@@ -42,6 +42,24 @@ Future<void> main(List<String> arguments) async {
           'hold are downloaded, to read their types (MEM1, B2, MEM3, P1). '
           'Without it, nothing is downloaded.',
     )
+    ..addMultiOption(
+      'coverage',
+      help:
+          'Coverage report of the tests of the project (lcov), as '
+          '`flutter test --coverage` writes it: coverage/lcov.info. T3 reads '
+          'in it which added lines ran in the tests. A path in the --project '
+          'folder; in a monorepo, one report for each package, such as '
+          'packages/app/coverage/lcov.info. Without it, T3 is not measured.',
+    )
+    ..addMultiOption(
+      'test-results',
+      help:
+          'Results of the same run of the tests, as `flutter test '
+          '--file-reporter json:test-results.json` writes them: T3 checks in '
+          'them that every test file loaded and ran. A path in the --project '
+          'folder; in a monorepo, one for each package. Without them, T3 is '
+          'not measured.',
+    )
     ..addOption(
       'provider',
       help:
@@ -202,6 +220,18 @@ Future<void> main(List<String> arguments) async {
       },
       projectFiles: switch (options.option('project')) {
         final String project => () => _dartFiles(project),
+        null => null,
+      },
+      coverageReports: _projectFiles(
+        options.multiOption('coverage'),
+        options.option('project'),
+      ),
+      testResults: _projectFiles(
+        options.multiOption('test-results'),
+        options.option('project'),
+      ),
+      projectTestFiles: switch (options.option('project')) {
+        final String project => () => _dartFiles(project, tests: true),
         null => null,
       },
       typeSources: TypeSources.ofThisMachine(
@@ -407,9 +437,11 @@ void _printReport(ReviewResult result, List<Rule> rules) {
 
 /// The Dart files under the `lib/` of each package of [project], by their
 /// path in the project: `lib/main.dart`, and `packages/core/lib/a.dart` in a
-/// monorepo (see [inPackage]). Hidden folders, `build/`, and the folders of
-/// the tools (`.dart_tool/`, `node_modules/`) are skipped.
-List<String> _dartFiles(String project) {
+/// monorepo (see [inPackage]). With [tests], the test files instead: the
+/// `*_test.dart` files under `test/` and `integration_test/`. Hidden
+/// folders, `build/`, and the folders of the tools (`.dart_tool/`,
+/// `node_modules/`) are skipped.
+List<String> _dartFiles(String project, {bool tests = false}) {
   final Directory top = Directory(project.replaceAll(RegExp(r'[/\\]+$'), ''));
   if (!top.existsSync()) {
     return const <String>[];
@@ -427,8 +459,11 @@ List<String> _dartFiles(String project) {
           name != 'node_modules') {
         visit(entity);
       } else if (entity is File &&
-          name.endsWith('.dart') &&
-          inPackage(path).startsWith('lib/')) {
+          (tests
+              ? name.endsWith('_test.dart') &&
+                    (inPackage(path).startsWith('test/') ||
+                        inPackage(path).startsWith('integration_test/'))
+              : name.endsWith('.dart') && inPackage(path).startsWith('lib/'))) {
         found.add(path);
       }
     }
@@ -436,4 +471,34 @@ List<String> _dartFiles(String project) {
 
   visit(top);
   return found;
+}
+
+/// The files written by the tests at [paths] (coverage reports, test
+/// results), each with its path in the [project] folder. A file that cannot
+/// be read is empty: T3 then says why it is not measured.
+List<CoverageReport> _projectFiles(List<String> paths, String? project) {
+  final String? root = project == null
+      ? null
+      : Directory(project).absolute.path.replaceAll(RegExp(r'/+$'), '');
+  return <CoverageReport>[
+    for (final String path in paths)
+      if (path.trim().isNotEmpty)
+        () {
+          final bool absolute = path.startsWith('/');
+          final File file = File(
+            absolute || project == null ? path : '$project/$path',
+          );
+          final String inProject =
+              absolute && root != null && path.startsWith('$root/')
+              ? path.substring(root.length + 1)
+              : path.replaceFirst(RegExp(r'^\./'), '');
+          String content = '';
+          try {
+            content = file.readAsStringSync();
+          } on FileSystemException {
+            content = '';
+          }
+          return (path: inProject, content: content);
+        }(),
+  ];
 }

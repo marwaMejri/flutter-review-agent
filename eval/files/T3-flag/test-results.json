@@ -1,0 +1,7 @@
+{"protocolVersion": "0.1.1", "runnerVersion": "1.26.3", "pid": 1, "type": "start", "time": 0}
+{"suite": {"id": 0, "platform": "vm", "path": "test/widget_test.dart"}, "type": "suite", "time": 1}
+{"test": {"id": 1, "name": "loading test/widget_test.dart", "suiteID": 0, "groupIDs": [], "metadata": {"skip": false, "skipReason": null}, "line": null, "column": null, "url": null}, "type": "testStart", "time": 1}
+{"testID": 1, "result": "success", "skipped": false, "hidden": true, "type": "testDone", "time": 2}
+{"test": {"id": 2, "name": "a test of test/widget_test.dart", "suiteID": 0, "groupIDs": [], "metadata": {"skip": false, "skipReason": null}, "line": 1, "column": 1, "url": null}, "type": "testStart", "time": 2}
+{"testID": 2, "result": "success", "skipped": false, "hidden": false, "type": "testDone", "time": 3}
+{"success": true, "type": "done", "time": 4}
