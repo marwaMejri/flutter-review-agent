@@ -47,21 +47,30 @@ a test **verifies** the change.
     the theme, `null`, or numbers given to an argument of style (`elevation`,
     `fontSize`, `width`...), such as `elevation: isIOS ? 0 : 1` or `color:
     widget.color ?? Colors.grey`; a choice between the values of an `enum` of
-    the app is a behavior); a `switch` or one of its cases; a `for`, `while`
-    or `do` statement (not a `for` in a list of widgets, which only builds
-    them); a function given to an argument named `on...`, or a statement added
-    in one (not an empty function, or a function that the widget is given and
-    only passes on: a field of its class or a parameter, such as
-    `onPressed: onTap` or `onTap: widget.onTap`); `setState`, `notifyListeners` or `emit`; a new public method,
-    function or getter with a body that does more than give the result of one
-    call (`=> _remote.fetch(id)`) or a value (`=> _items`, `=> this`, `=>
-    true`), and that does not return a widget; a changed computation (an added
-    line with `+`, `-`, `*`, `/` that replaces a removed line with one).
-  - Not a behavior: a new `initState`, `dispose` or other method of the life
-    of a widget (a condition or an action in it is one), the methods that
-    describe data (`==`, `hashCode`, `copyWith`, `toJson`), generated files,
-    and moved code: an added line that the pull request also removes, in the
-    same file or in another one, spaces aside.
+    the app is a behavior; not a look chosen by the brightness of the theme
+    alone, such as `Theme.of(context).brightness == Brightness.dark ? dark :
+    light`, which a setting of the app joined to it makes a behavior); a
+    `switch` or one of its cases; a `for`, `while` or `do` statement (not a
+    `for` in a list of widgets, which only builds them); a function given to
+    an argument named `on...`, or a statement added in one (not an empty
+    function, a function that the widget is given and only passes on: a field
+    of its class or a parameter, such as `onPressed: onTap` or `onTap:
+    widget.onTap`, nor a function that only closes the screen with no value,
+    such as `() => Navigator.of(context).pop()`: closing with a value,
+    `context.pop(choice)`, gives a result, and is one); `setState`,
+    `notifyListeners` or `emit`; a new public method, function or getter with
+    a body that does more than give the result of one call (`=>
+    _remote.fetch(id)`) or a value (`=> _items`, `=> this`, `=> true`), and
+    that does not return a widget; a method that the file had before, with
+    other parameters, is a changed method, not a new one; a changed
+    computation (an added line with `+`, `-`, `*`, `/` that replaces a removed
+    line with one).
+  - Not a behavior: a new `initState`, `dispose`, `paint` or other method of
+    the life of a widget (a condition or an action in it is one), the methods
+    that describe data (`==`, `hashCode`, `copyWith`, `toJson`) or compare an
+    old object with the new one (`shouldRepaint`, `updateShouldNotify`),
+    generated files, and moved code: an added line that the pull request also
+    removes, in the same file or in another one, spaces aside.
   - No behavior: no remark. Behaviors, and no test file of the pull request
     with an added check (`expect`, `verify`): no test of the pull request can
     check them, and the remark goes on one of them (a new method, an action or

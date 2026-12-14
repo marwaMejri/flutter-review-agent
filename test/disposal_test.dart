@@ -271,6 +271,22 @@ ${_h}class EvaluationService {
 ''',
   ),
   (
+    'D. a cancel() of an object whose release is dispose() releases nothing',
+    // As in Kazumi #2736: a singleton cancels a task of its dialog
+    // controller; it releases none of its objects.
+    '''
+${_h}class DialogController extends ChangeNotifier {
+  void cancel() {}
+}
+class AppDeepLinks {
+  final _dialogs = DialogController();
+  void open() {
+    _dialogs.cancel();
+  }
+}
+''',
+  ),
+  (
     'D. a plain class with no dispose() of its own',
     '''
 ${_h}class Job {

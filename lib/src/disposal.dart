@@ -262,10 +262,26 @@ typedef _Owned = ({
     for (final ClassMember m in body.members) {
       m.accept(_Released(released, passed, inDispose: m == disposeMethod));
     }
+    // What releases an object: `cancel()` for a `Timer.periodic`,
+    // `dispose()` for a type that has one, nothing for the others.
+    String? verbOf(_Owned o, ClassInfo type) =>
+        o.type == 'Timer' &&
+            o.constructor == 'periodic' &&
+            (type.location ?? '').contains('/async/')
+        ? 'cancel'
+        : type.methods.contains('dispose')
+        ? 'dispose'
+        : null;
     // A class that releases one of the objects it creates, in any method,
-    // has a time when its objects end: one that it forgets is a leak.
+    // has a time when its objects end: one that it forgets is a leak. The
+    // call must be the one that releases that object: `cancel()` of a
+    // controller that has a `dispose()` cancels a task, it does not release
+    // the controller.
     final bool releasesOne = owned.any(
-      (_Owned o) => o.name.isNotEmpty && released.containsKey(o.name),
+      (_Owned o) =>
+          o.name.isNotEmpty &&
+          released.containsKey(o.name) &&
+          released[o.name] == verbOf(o, types.classInfo(o.type, location)),
     );
     // The remark goes on the line that creates the object, or else, when
     // the diff does not show that line (a dispose() removed by the pull
@@ -296,11 +312,7 @@ typedef _Owned = ({
           o.type == 'Timer' &&
           o.constructor == 'periodic' &&
           (type.location ?? '').contains('/async/');
-      final String? verb = timer
-          ? 'cancel'
-          : type.methods.contains('dispose')
-          ? 'dispose'
-          : null;
+      final String? verb = verbOf(o, type);
       Undisposed object({required bool decided, required String message}) => (
         file: file.path,
         cls: cls,

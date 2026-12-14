@@ -8,6 +8,7 @@ import 'diff.dart';
 import 'findings.dart';
 import 'packages.dart';
 import 'prompt.dart';
+import 'syntax.dart';
 
 /// A behavior that a pull request adds under `lib/`, that a test can check
 /// (T3): its file, its line, what it is, and the code of the line.
@@ -22,12 +23,15 @@ const Map<String, String> behaviorKinds = <String, String>{
   'state': 'a change of state',
   'method': 'a new method',
   'getter': 'a new getter',
+  'changedMethod': 'a change to a method',
+  'changedGetter': 'a change to a getter',
   'computation': 'a changed computation',
 };
 
 /// The methods that only describe the data of a class, as `==`,
-/// `hashCode`, `copyWith` or `toJson`: their code is not a behavior of the
-/// app that a test checks.
+/// `hashCode`, `copyWith` or `toJson`, or compare an old object with the new
+/// one, as `shouldRepaint`: their code is not a behavior of the app that a
+/// test checks.
 const Set<String> _describeData = <String>{
   '==',
   'hashCode',
@@ -37,6 +41,11 @@ const Set<String> _describeData = <String>{
   'toJson',
   'fromJson',
   'debugFillProperties',
+  // They only compare the old object with the new one, as `==` does.
+  'updateShouldNotify',
+  'shouldRepaint',
+  'shouldRebuild',
+  'shouldReclip',
 };
 
 /// The methods of the life of a widget or of a `State`: a new one is
@@ -52,10 +61,7 @@ const Set<String> _lifecycle = <String>{
   'deactivate',
   'activate',
   'reassemble',
-  'updateShouldNotify',
-  'shouldRepaint',
-  'shouldRebuild',
-  'shouldReclip',
+  'paint',
 };
 
 /// The behaviors that [files] add under `lib/`, read with the Dart
@@ -66,18 +72,21 @@ const Set<String> _lifecycle = <String>{
 ///   in the argument of a widget (`visible: count > 0`) or in a sort; not a
 ///   choice of style for an argument, between numbers, constants of a class
 ///   or values of the theme (`elevation: isIOS ? 0 : 1`,
-///   `color: widget.color ?? Colors.grey`);
+///   `color: widget.color ?? Colors.grey`), nor a look chosen by the
+///   brightness of the theme alone (`isDark ? dark : light`);
 /// - a `switch`, or a case of one;
 /// - a `for`, `while` or `do` statement (not a `for` in a list of widgets,
 ///   which only builds them: rule P5);
 /// - an action: a function given to an argument named `on...`
 ///   (`onPressed:`), or an added statement in one; not an empty function,
-///   or a function that the widget is given and only passes on
-///   (`onPressed: onTap`, `onTap: widget.onTap`);
+///   a function that the widget is given and only passes on
+///   (`onPressed: onTap`, `onTap: widget.onTap`), nor a function that only
+///   closes the screen with no value (`() => Navigator.of(context).pop()`);
 /// - a change of state: `setState`, `notifyListeners`, `emit`;
 /// - a new public method, function or getter with a body, that does more
 ///   than give the result of one call (`=> _remote.fetch(id)`) or a value
-///   (`=> _items`, `=> true`), and does not return a widget;
+///   (`=> _items`, `=> true`), and does not return a widget; a method that
+///   the file had before, with other parameters, is a changed method;
 /// - a changed computation: an added line with an arithmetic operator that
 ///   replaces removed lines with one, such as `a + b` changed to `a * b`.
 ///
@@ -121,7 +130,13 @@ List<Behavior> addedBehaviors({
       ) {
         final String code = file.newLineText[line] ?? '';
         if (!found.containsKey(line) && !removed.contains(_normalized(code))) {
-          found[line] = kind;
+          // A method that the file had before, with other parameters, is
+          // changed, not new.
+          found[line] = switch (kind) {
+            'method' when _hadBefore(file, code) => 'changedMethod',
+            'getter' when _hadBefore(file, code) => 'changedGetter',
+            _ => kind,
+          };
         }
       }),
     );
@@ -137,6 +152,25 @@ List<Behavior> addedBehaviors({
   return behaviors;
 }
 
+/// Whether the removed lines of [file] declare the method or the getter
+/// that the added line [code] declares: `castVideo(String video, String
+/// referer)` before `castVideo(String video, {required String title})`.
+bool _hadBefore(DiffFile file, String code) {
+  final RegExpMatch? m = RegExp(
+    r'(?:\bget\s+)?([A-Za-z_]\w*)\s*(?:<[^>]*>)?\s*(?:\(|=>|\{)',
+  ).firstMatch(code.replaceFirst(RegExp(r'^\s*(?:static\s+)?'), ''));
+  final String? name = m?.group(1);
+  if (name == null) {
+    return false;
+  }
+  final RegExp declaration = RegExp(
+    '(?:\\bget\\s+|[\\w>?\\]]\\s+)${RegExp.escape(name)}\\s*(?:<[^>]*>)?\\s*(?:\\(|=>|\\{)',
+  );
+  return file.removedBefore.values.any(
+    (List<String> lines) => lines.any(declaration.hasMatch),
+  );
+}
+
 /// Whether [path], with its code [source], is made by a tool: Dart code
 /// generated from another file (`*.g.dart`, `*.freezed.dart`...), the
 /// localizations, or a file that says it is generated.
@@ -146,7 +180,26 @@ bool isGeneratedFile(String path, String source) =>
     path.contains('/l10n/') ||
     path.contains('/generated/') ||
     source.trimLeft().startsWith('// GENERATED') ||
-    source.contains('// GENERATED CODE - DO NOT MODIFY');
+    source.contains('// GENERATED CODE - DO NOT MODIFY') ||
+    _generatedHeader(source);
+
+/// Whether the comment at the top of [source] says that a tool wrote the
+/// file and that it is not edited by hand: `// AUTO GENERATED FILE, DO NOT
+/// EDIT.` (ffigen), `// Autogenerated by jnigen. DO NOT EDIT!`,
+/// `// GENERATED BY drift_dev, DO NOT MODIFY.`
+bool _generatedHeader(String source) {
+  final String header = source
+      .split('\n')
+      .take(10)
+      .takeWhile(
+        (String l) => l.trim().isEmpty || l.trimLeft().startsWith('//'),
+      )
+      .join('\n')
+      .toLowerCase();
+  return RegExp(r'auto-?\s?generated|generated (by|from|file|code)')
+          .hasMatch(header) &&
+      RegExp(r'do not (edit|modify)').hasMatch(header);
+}
 
 String _normalized(String line) =>
     line.replaceAll(RegExp(r'\s+'), '').replaceAll(RegExp(r',$'), '');
@@ -367,6 +420,11 @@ class _Finder extends RecursiveAstVisitor<void> {
             _styleValue(node.elseExpression, argument)) {
       return;
     }
+    // A look chosen by the brightness of the theme:
+    // `Theme.of(context).brightness == Brightness.dark ? dark : light`.
+    if (_readsOnlyBrightness(node.condition)) {
+      return;
+    }
     // The condition, or the `?` of a condition that is already there.
     if (_addedLine(node.condition) case final int line) {
       on(line, 'condition');
@@ -397,6 +455,9 @@ class _Finder extends RecursiveAstVisitor<void> {
       '??',
     };
     final String operator = node.operator.lexeme;
+    if (conditions.contains(operator) && _readsOnlyBrightness(node)) {
+      return;
+    }
     if (conditions.contains(operator)) {
       _onOffset(node.operator.offset, 'condition');
     } else if (const <String>{
@@ -489,8 +550,10 @@ bool _noAction(Expression value, String argument) => switch (value) {
   NullLiteral() => true,
   FunctionExpression(
     body: BlockFunctionBody(block: Block(:final List<Statement> statements)),
-  ) =>
-    statements.isEmpty,
+  )
+      when statements.isEmpty =>
+    true,
+  FunctionExpression(:final FunctionBody body) => _onlyCloses(body),
   SimpleIdentifier(:final String name) =>
     name == argument || _givenNames(value).contains(name),
   PrefixedIdentifier(
@@ -501,6 +564,109 @@ bool _noAction(Expression value, String argument) => switch (value) {
   PropertyAccess(:final Expression? target) => target is ThisExpression,
   _ => false,
 };
+
+/// The names that read the brightness of the theme, and nothing else:
+/// `Theme.of(context).brightness == Brightness.dark`,
+/// `MediaQuery.platformBrightnessOf(context) == .dark`.
+const Set<String> _brightnessNames = <String>{
+  'Theme',
+  'CupertinoTheme',
+  'MediaQuery',
+  'of',
+  'context',
+  'brightness',
+  'platformBrightness',
+  'platformBrightnessOf',
+  'colorScheme',
+  'Brightness',
+  'dark',
+  'light',
+};
+
+/// The names that read the brightness itself.
+const Set<String> _brightness = <String>{
+  'brightness',
+  'platformBrightness',
+  'platformBrightnessOf',
+};
+
+/// Whether [e] reads the brightness of the theme and nothing else: the
+/// names of [_brightnessNames], or variables of the function computed from
+/// them (`final bool isDark = theme.brightness == Brightness.dark;`).
+bool _readsOnlyBrightness(Expression e) {
+  bool brightness = false;
+  for (final SimpleIdentifier n in allNodes(e).whereType<SimpleIdentifier>()) {
+    if (_brightness.contains(n.name)) {
+      brightness = true;
+    } else if (!_brightnessNames.contains(n.name)) {
+      switch (_themeVariable(n)) {
+        case null:
+          return false;
+        case final bool readsBrightness:
+          brightness = brightness || readsBrightness;
+      }
+    }
+  }
+  return brightness;
+}
+
+/// For a variable of its function whose value reads only the theme
+/// (`final ThemeData theme = Theme.of(context);`), whether that value reads
+/// the brightness; `null` for any other name.
+bool? _themeVariable(SimpleIdentifier name, [int depth = 0]) {
+  for (AstNode? n = name.parent; n != null; n = n.parent) {
+    if (n is! Block) {
+      continue;
+    }
+    for (final VariableDeclarationStatement s
+        in n.statements.whereType<VariableDeclarationStatement>()) {
+      for (final VariableDeclaration v in s.variables.variables) {
+        final Expression? value = v.initializer;
+        if (v.name.lexeme != name.name || value == null) {
+          continue;
+        }
+        // Its value may read another such variable:
+        // `final bool isDark = theme.brightness == Brightness.dark;`.
+        bool readsBrightness = false;
+        for (final SimpleIdentifier i in allNodes(
+          value,
+        ).whereType<SimpleIdentifier>()) {
+          if (_brightness.contains(i.name)) {
+            readsBrightness = true;
+          } else if (!_brightnessNames.contains(i.name)) {
+            if (depth > 3) {
+              return null;
+            }
+            switch (_themeVariable(i, depth + 1)) {
+              case null:
+                return null;
+              case final bool b:
+                readsBrightness = readsBrightness || b;
+            }
+          }
+        }
+        return readsBrightness;
+      }
+    }
+  }
+  return null;
+}
+
+/// Whether [body] only closes the screen or the dialog, with no value:
+/// `Navigator.of(context).pop()`, `Navigator.pop(context)`, `context.pop()`.
+/// Closing is the work of the navigator, not a behavior of the app; closing
+/// with a value (`context.pop(choice)`) gives a result, and is one.
+bool _onlyCloses(FunctionBody body) {
+  final Expression? e = _onlyExpression(body);
+  return e is MethodInvocation &&
+      (e.methodName.name == 'pop' || e.methodName.name == 'maybePop') &&
+      e.argumentList.arguments.every(
+        (Argument a) => switch (a.argumentExpression) {
+          SimpleIdentifier(name: 'context') => true,
+          _ => false,
+        },
+      );
+}
 
 /// The names given to the code around [node]: the fields of its class and
 /// the parameters of its functions.
@@ -745,19 +911,21 @@ untestedBehaviors({
   // The remark goes on the behavior that says the most: a new method, an
   // action, a case of a switch, before a condition, a loop or a change of
   // state; then on the first one.
-  const List<String> order = <String>[
-    'method',
-    'getter',
-    'action',
-    'switch',
-    'condition',
-    'computation',
-    'loop',
-    'state',
-  ];
+  // A method that the pull request changes says as much as a new one.
+  const Map<String, int> order = <String, int>{
+    'method': 0,
+    'changedMethod': 0,
+    'getter': 1,
+    'changedGetter': 1,
+    'action': 2,
+    'switch': 3,
+    'condition': 4,
+    'computation': 5,
+    'loop': 6,
+    'state': 7,
+  };
   final Behavior first = behaviors.reduce(
-    (Behavior a, Behavior b) =>
-        order.indexOf(b.kind) < order.indexOf(a.kind) ? b : a,
+    (Behavior a, Behavior b) => order[b.kind]! < order[a.kind]! ? b : a,
   );
   final DiffFile file = files.firstWhere((DiffFile f) => f.path == first.file);
   final String others = behaviors.length == 1
