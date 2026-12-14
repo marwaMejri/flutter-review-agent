@@ -18,6 +18,7 @@ export 'src/context_closures.dart';
 export 'src/build_resources.dart';
 export 'src/build_work.dart';
 export 'src/added_behavior.dart';
+export 'src/added_packages.dart';
 export 'src/disposal.dart' show Undisposed, undisposedObjects;
 export 'src/lists.dart';
 export 'src/changes.dart';

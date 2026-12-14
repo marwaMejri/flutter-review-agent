@@ -2,6 +2,7 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 
 import 'added_behavior.dart';
+import 'added_packages.dart';
 import 'build_resources.dart';
 import 'build_work.dart';
 import 'context_closures.dart';
@@ -59,6 +60,7 @@ final Map<String, CodeCheck> codeChecks = <String, CodeCheck>{
   'P9': (CodeInput i) => _decided(rebuiltSubtrees(i.files, i.sources, i.read)),
   'P2': (CodeInput i) => _decided(repeatedSetStates(i.files, i.sources)),
   'P3': (CodeInput i) => _decided(widgetMethods(i.files, i.sources)),
+  'M3': (CodeInput i) => addedPackages(files: i.files, sources: i.sources),
   'B2': (CodeInput i) => resourcesInBuild(
     files: i.files,
     deleted: i.deleted,

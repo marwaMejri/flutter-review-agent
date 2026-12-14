@@ -3449,3 +3449,64 @@ Measured with no model, compared with step 11:
 | The 45 branches | no T3 on #35 (`if (!mounted)`, its only behavior); #6 has 3 behaviors, not 4 |
 | The 50 real pull requests | no T3 on ente `891bf9235` (`if (!mounted)`), none on localsend `5006233` (`if (context.mounted)`, a case of the model); 6 guards `if (context.mounted)` less on localsend `06ff5c5`, which keeps its remark |
 | 521 mined pull requests | no T3 on lichess `06d420eab`: its 7 behaviors were 7 guards `if (mounted)` added after an `await` on 5 screens; 2 remarks on another line, both on a real behavior now (localsend `60d4fbb6d` leaves `if (!mounted)` for a condition on the upload) |
+
+## Set 3, reviewed once: agent `hidden-fixes` at `8acc9c8`, gemini-3.5-flash-lite
+
+The 50 pull requests of set 3, chosen before the fixes of step 12, reviewed
+once on 14 December (`eval/results/set3/run.sh`). 50 reviews, none failed.
+The model was called for 42 of them. Review: median 2.4 s, 9.8 s at most.
+30 pull requests got no remark; the 21 remarks are on the 20 others.
+
+| Verdict | Remarks |
+|---|---|
+| Right (18) | AnymeX #653 T3 (delete, disabled while saving), #655 T3 (`getAppDocumentsDirectory`, the fallback of Linux), #657 T3 (`subtitleBackgroundColor`), #678 T3 (the setting of the notifications), #683 P3 (`buildTopLeftPill`, `Container > Row`) and T3 (`resolveListCardScore`); Moonfin #2729 T3 (the sources not answered yet, by the model); baocode #1545 T3 (`onCompact` only when the session can send); BlueBubbles #3498 T3 (`pruneStickerTapbacks`), #3499 T3 (attach to a store already open), #3500 T3 (`toServerMap`, a new id per device); edge #1143 T3 (by the model); sossoldi #568 T3 (the percentage shown when known, by the model); streak #616 T3 (`cardWeeksStart`), #633 T3 (`todoDaysLeft`), #634 T3 (`rememberFocusSetup`), #651 T3 (the order of the heatmap), #659 T3 (delete) |
+| Debatable (3) | Moonfin #2722 T3 (`textureShown`, which only sets two fields); BlueBubbles #3497 T3 (`asset(type) => 'assets/reactions/$type.svg'`); BlueBubbles #3502 T3 (`flushToDisk`, one call of the platform in a `try`) |
+| Wrong (0) | |
+
+By pull request: 30 with no remark, 17 with right remarks only, 3 with a
+debatable remark, none with a wrong one. 50 out of 50 with no wrong remark;
+47 out of 50 with nothing to object to. Of the remarks: 18 right out of 21,
+3 debatable, none wrong.
+
+| | Hidden set | Set 2 | Set 3 |
+|---|---|---|---|
+| Pull requests with no wrong remark | 48 / 49 | 48 / 50 | 50 / 50 |
+| Pull requests with nothing to object to | 40 / 49 | 43 / 50 | 47 / 50 |
+| Right remarks | 16 / 25 | 18 / 25 | 18 / 21 |
+
+The evaluation with the model, the same day (agent `8acc9c8`, 3 runs): 87
+found out of 87, none missed, no error, P3 never sent to the model; 1 false
+remark: M3 on M2-ok-minor in run 1 ("go_router is added"), where the pull
+request only changes the version of `go_router`.
+
+## v1.1, step 13: M3, and the last debatable remarks of T3
+
+**M3.** Whether a package is added is a fact of the diff: the code reads it
+(`lib/src/added_packages.dart`). A package is added when an added line under
+`dependencies:` of a `pubspec.yaml` declares a name that the removed lines
+do not; a new version is not an added package, and `dev_dependencies:` are
+not checked. With no added package, M3 does not apply and the model does not
+get it; with one, the model judges whether it has UI, on its line only.
+`eval/cases`: no M3 to judge on M2-ok-minor, M2-flag-any and M2-flag-major;
+the line of `flutter_slidable` on M3-flag (the expected line) and of `http`
+on M3-ok-no-ui. 2 tests.
+
+**T3.** A method whose statements only set values
+(`{ _view = view; _rect = rect; }`), and a method that only gives a text
+made of values (`=> 'assets/reactions/$type.svg'`), are not behaviors, as a
+method that only sets or gives one value. `flushToDisk`, a call of the
+platform whose error is caught and logged, stays a behavior: its error is
+handled. 2 tests with their counter-cases (a field set with a computation, a
+text made with a call); each fails without its fix. 386 unit tests.
+
+Measured with no model, compared with step 12: the 45 branches, the 50 real
+pull requests and the decisions on the 521 mined pull requests are the
+same; 1 remark on another line, on a real behavior now (flutter/samples
+`b1f8fa57b`: `updateWith(Event e)`, which only copies fields, then
+`roundedHours`); in `eval/cases`, the T3 of B4-flag goes from `select()`,
+which only sets two fields, to `title`, which holds the condition (both
+lines allowed).
+
+Set 4 (40 pull requests) is the last measure of v1.1, reviewed once with
+this version. The code of the agent finishes on its 40 cases (7.3 s at
+most); its remarks were not read before the run.

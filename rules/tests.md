@@ -73,8 +73,10 @@ a test **verifies** the change.
     removes, in the same file or in another one, spaces aside. Not a behavior
     either: a `copyWith` by another name (a method that gives a new object of
     its class from its parameters, `mode: mode ?? this.mode`), a method that
-    only sets a value (`=> _limit = value`,
-    `=> state = state.copyWith(limit: value)`), the guard that Flutter asks
+    only sets values (`=> _limit = value`,
+    `=> state = state.copyWith(limit: value)`, `{ _view = view; _rect = rect;
+    }`), a method that only gives a text made of values
+    (`=> 'assets/$type.svg'`), the guard that Flutter asks
     for after an `await` (`if (!mounted) return;`, `if (context.mounted)`),
     and an entry that gives a literal, added to a `switch` that is already
     there (`'ko' => '한국어'` in a table of languages); a new `switch` is a

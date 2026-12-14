@@ -258,6 +258,34 @@ class _PageState extends State<Page> {
 ''',
   ),
   (
+    'a method that only sets fields, a text made of values',
+    '''
+class HdrWindow {
+  Object? _view;
+  Rect? _rect;
+  void textureShown(Object view, Rect rect) {
+    _view = view;
+    _rect = rect;
+  }
+  static String asset(String type) => 'assets/reactions/\$type.svg';
+}
+''',
+  ),
+  (
+    'fields set with a computation, a text made with a call',
+    '''
+class Window {
+  Rect? _rect;
+  int _shown = 0;
+  void show(Rect rect) { //<
+    _rect = rect;
+    _shown = _shown + 1;
+  }
+  String title(String name) => 'Hello \${name.toUpperCase()}'; //<
+}
+''',
+  ),
+  (
     'a setter that computes, a table with a computed text, mounted and more',
     '''
 import 'package:flutter/material.dart';

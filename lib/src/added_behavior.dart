@@ -231,6 +231,12 @@ bool _givesValue(FunctionBody body) => switch (_onlyExpression(body)) {
 
 bool _isValue(Expression e) => switch (e) {
   Identifier() || ThisExpression() => true,
+  // A text made of values only: `'assets/reactions/$type.svg'`.
+  StringInterpolation(:final NodeList<InterpolationElement> elements) =>
+    elements.every(
+      (InterpolationElement x) =>
+          x is! InterpolationExpression || _isValue(x.expression),
+    ),
   PropertyAccess(:final Expression? target) =>
     target != null && _isValue(target),
   BooleanLiteral() || IntegerLiteral() || DoubleLiteral() => true,
@@ -664,6 +670,23 @@ bool _copiesItself(MethodDeclaration m) {
 /// Whether [body] only sets a value: `=> _limit = value`,
 /// `=> state = state.copyWith(limit: value)`.
 bool _onlyAssigns(FunctionBody body) {
+  // `{ _view = view; _rect = rect; }`: each statement sets a value.
+  if (body
+      case BlockFunctionBody(block: Block(:final List<Statement> statements))
+      when statements.length > 1) {
+    return statements.every(
+      (Statement st) => switch (st) {
+        ExpressionStatement(
+          expression: AssignmentExpression(
+            :final Token operator,
+            :final Expression rightHandSide,
+          ),
+        ) =>
+          operator.lexeme == '=' && _isValue(rightHandSide.unParenthesized),
+        _ => false,
+      },
+    );
+  }
   final Expression? e = _onlyExpression(body);
   if (e is! AssignmentExpression || e.operator.lexeme != '=') {
     return false;

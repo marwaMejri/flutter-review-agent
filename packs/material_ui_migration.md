@@ -103,6 +103,12 @@ Official guide: [Material and Cupertino as packages](https://docs.flutter.dev/re
   2. Does its name, or the code of the pull request, show that it provides
      widgets or reads the theme (a UI kit, a form, a Markdown renderer, a
      router)? If yes, flag. If no, or if you cannot tell, do not flag.
+- **How the agent checks it:** step 1 with its code: a package is added when
+  an added line under `dependencies:` of a `pubspec.yaml` declares a name
+  that the removed lines do not (a new version of a package that is already
+  there is not an added package; `dev_dependencies:` are not checked). With
+  no added package, the rule does not apply. Step 2 is left to the model, on
+  the lines of the added packages only.
 - **Bad:** adding `flutter_markdown_plus: 1.0.12` to a migrated app, with no
   check.
 - **Good:** the author checks that the package uses `material_ui`, for example
@@ -112,7 +118,7 @@ Official guide: [Material and Cupertino as packages](https://docs.flutter.dev/re
   default theme in a migrated app, with no error and no warning.
 - **Source:** measured in [Your packages haven't migrated to material_ui. Can you?](https://github.com/marwaMejri/material_ui_packages_migration)
 - **Level:** suggestion
-- **Triggers:** `file:pubspec.yaml`
+- **Checked by:** the code of the agent
 
 ## M4. `MaterialUiCompatibilityBridge` with no reason and no removal plan
 
