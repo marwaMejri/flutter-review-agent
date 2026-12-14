@@ -33,6 +33,7 @@ export 'src/prompt.dart';
 export 'src/repeated_set_state.dart';
 export 'src/rules.dart';
 export 'src/type_lookup.dart';
+export 'src/widget_methods.dart';
 
 /// The result of one review.
 class ReviewResult {

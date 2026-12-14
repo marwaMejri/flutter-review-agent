@@ -233,6 +233,49 @@ class Frame extends CustomPainter {
 ''',
   ),
   (
+    'a copy, a setter, a table of values, a guard of mounted',
+    '''
+import 'package:flutter/material.dart';
+class ThemeModel {
+  ThemeModel({this.mode = 0, this.amoled = false});
+  final int mode;
+  final bool amoled;
+  ThemeModel copy({int? mode, bool? amoled}) => ThemeModel(mode: mode ?? this.mode, amoled: amoled ?? this.amoled);
+}
+class Settings extends Notifier<Prefs> {
+  int _limit = 0;
+  void setLimit(int value) => _limit = value;
+  void setRefresh(bool value) => state = state.copyWith(refresh: value);
+}
+class _PageState extends State<Page> {
+  Future<void> _load() async {
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return;
+    if (context.mounted) Navigator.of(context).pop();
+  }
+  Widget build(BuildContext context) => const SizedBox();
+}
+''',
+  ),
+  (
+    'a setter that computes, a table with a computed text, mounted and more',
+    '''
+import 'package:flutter/material.dart';
+class Cart extends ChangeNotifier {
+  int _count = 0;
+  void add(int n) => _count = _count + n; //<
+  String label(int n) => switch (n) { //<
+    0 => 'empty', //<
+    _ => '\$n items', //<
+  };
+  Future<void> retry(BuildContext context, bool again) async { //<
+    await Future<void>.delayed(Duration.zero);
+    if (context.mounted && again) await retry(context, false); //<
+  }
+}
+''',
+  ),
+  (
     'the wiring of a State, and the methods that describe data',
     '''
 import 'package:flutter/material.dart';
@@ -324,6 +367,46 @@ diff --git a/lib/a.dart b/lib/a.dart
     expect(found.map((Behavior b) => (b.line, b.kind)), <(int, String)>[
       (2, 'computation'),
     ]);
+  });
+
+  test('an entry added to a table of values that is already there', () {
+    const String source = '''
+String languageName(String code) => switch (code) {
+  'fr' => 'Français',
+  'ko' => '한국어',
+  'ru' => 'Русский',
+  _ => code,
+};
+String unitName(int n) => switch (n) {
+  1 => 'one \${n.isEven}',
+  2 => 'two',
+  _ => 'many',
+};
+''';
+    // The pull request adds `'ko'` to the first table, a computed case to
+    // the second.
+    const String diff = '''
+diff --git a/lib/a.dart b/lib/a.dart
+--- a/lib/a.dart
++++ b/lib/a.dart
+@@ -1,9 +1,10 @@
+ String languageName(String code) => switch (code) {
+   'fr' => 'Français',
++  'ko' => '한국어',
+   'ru' => 'Русский',
+   _ => code,
+ };
+ String unitName(int n) => switch (n) {
+-  1 => 'one',
++  1 => 'one \${n.isEven}',
+   2 => 'two',
+   _ => 'many',
+ };
+''';
+    final List<Behavior> found = _behaviors(diff, <String, String>{
+      'lib/a.dart': source,
+    });
+    expect(<int>{for (final Behavior b in found) b.line}, <int>{8});
   });
 
   test('a method whose parameters change is a changed method', () {

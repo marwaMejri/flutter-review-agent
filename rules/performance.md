@@ -270,6 +270,22 @@
      method called from two places or more? If yes, flag, even when the method
      uses values from `build()`: they can be passed to the constructor of a new
      widget. If no (one `Text`, `Icon` or `SizedBox`, called once), do not flag.
+- **How the agent checks it:** with the Dart analyzer, and no model.
+  - A widget class: a class with a `build(BuildContext ...)` method that
+    returns a `Widget` (a `StatelessWidget`, a `State`, a `ConsumerWidget`).
+    The functions out of a class and the tests are not checked.
+  - The method: added by the pull request (its name is on an added line),
+    with a declared return type that ends with `Widget` (`Widget`,
+    `Widget?`, `PreferredSizeWidget`), not `build()`, not marked
+    `@override`.
+  - A tree: one widget that it returns (each branch of a `? :`, a `switch`
+    or a `??`) holds another widget in an argument that holds widgets
+    (`child`, `children`, `slivers`, `body`, `title`, `leading`, `icon`,
+    `label`...), or has a function given to an argument named `...builder`.
+    A widget given by a variable or a method call is not read as a tree.
+  - Called from two places or more: the name of the method appears twice or
+    more in its class, as a call or a tear-off.
+  - The remark goes on the name of the method.
 - **Bad:**
 
   ```dart
@@ -307,7 +323,7 @@
 - **Source:** [Performance best practices](https://docs.flutter.dev/perf/best-practices#control-build-cost), [StatefulWidget, Performance considerations](https://api.flutter.dev/flutter/widgets/StatefulWidget-class.html#performance-considerations) and the video [Widgets vs helper methods](https://www.youtube.com/watch?v=IOyq-eTRhvo) (official Flutter channel)
 - **Level:** suggestion
 - **Remark line:** a method that returns a `Widget`
-- **Triggers:** `Widget _`, `Widget build`
+- **Checked by:** the code of the agent
 
 ## P5. A long list built without a builder
 

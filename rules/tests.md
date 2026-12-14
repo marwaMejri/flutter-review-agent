@@ -70,7 +70,15 @@ a test **verifies** the change.
     that describe data (`==`, `hashCode`, `copyWith`, `toJson`) or compare an
     old object with the new one (`shouldRepaint`, `updateShouldNotify`),
     generated files, and moved code: an added line that the pull request also
-    removes, in the same file or in another one, spaces aside.
+    removes, in the same file or in another one, spaces aside. Not a behavior
+    either: a `copyWith` by another name (a method that gives a new object of
+    its class from its parameters, `mode: mode ?? this.mode`), a method that
+    only sets a value (`=> _limit = value`,
+    `=> state = state.copyWith(limit: value)`), the guard that Flutter asks
+    for after an `await` (`if (!mounted) return;`, `if (context.mounted)`),
+    and an entry that gives a literal, added to a `switch` that is already
+    there (`'ko' => '한국어'` in a table of languages); a new `switch` is a
+    decision, even of literals.
   - No behavior: no remark. Behaviors, and no test file of the pull request
     with an added check (`expect`, `verify`): no test of the pull request can
     check them, and the remark goes on one of them (a new method, an action or

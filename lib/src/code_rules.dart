@@ -11,6 +11,7 @@ import 'findings.dart';
 import 'lists.dart';
 import 'packages.dart';
 import 'repeated_set_state.dart';
+import 'widget_methods.dart';
 import 'syntax.dart';
 import 'type_lookup.dart';
 
@@ -57,6 +58,7 @@ final Map<String, CodeCheck> codeChecks = <String, CodeCheck>{
   'P5': (CodeInput i) => _decided(longLists(i.files, i.sources, i.read)),
   'P9': (CodeInput i) => _decided(rebuiltSubtrees(i.files, i.sources, i.read)),
   'P2': (CodeInput i) => _decided(repeatedSetStates(i.files, i.sources)),
+  'P3': (CodeInput i) => _decided(widgetMethods(i.files, i.sources)),
   'B2': (CodeInput i) => resourcesInBuild(
     files: i.files,
     deleted: i.deleted,

@@ -90,7 +90,10 @@ const Set<String> _lifecycle = <String>{
 /// - a changed computation: an added line with an arithmetic operator that
 ///   replaces removed lines with one, such as `a + b` changed to `a * b`.
 ///
-/// Not a behavior: a constant, an import or an export, a widget that only
+/// Not a behavior: a constant, an import or an export, a `copyWith` by
+/// another name, a method that only sets a value, `if (!mounted) return;`,
+/// an entry of literal value added to a `switch` that is already there, a
+/// widget that only
 /// shows a value, a widget wrapped in another one, a new `initState` or
 /// `dispose` (a condition or an action in it is a behavior), the methods
 /// that describe data (`==`,
@@ -317,7 +320,7 @@ class _Finder extends RecursiveAstVisitor<void> {
   @override
   void visitMethodDeclaration(MethodDeclaration node) {
     final String name = node.name.lexeme;
-    if (_describeData.contains(name) || node.isSetter) {
+    if (_describeData.contains(name) || node.isSetter || _copiesItself(node)) {
       return;
     }
     if (!_lifecycle.contains(name)) {
@@ -375,7 +378,7 @@ class _Finder extends RecursiveAstVisitor<void> {
     // A getter or a method that only gives a value (`=> _items`, `=> this`,
     // `=> true`), or the result of one call: they pass on a behavior that
     // has its own code, or have none.
-    if (_givesValue(body) || _givesOneCall(body)) {
+    if (_givesValue(body) || _givesOneCall(body) || _onlyAssigns(body)) {
       return;
     }
     on(lineOf(name.offset), getter ? 'getter' : 'method');
@@ -383,6 +386,13 @@ class _Finder extends RecursiveAstVisitor<void> {
 
   @override
   void visitIfStatement(IfStatement node) {
+    // `if (!mounted) return;`: the guard that Flutter asks for after an
+    // `await`, not a behavior.
+    if (_onlyMounted(node.expression)) {
+      node.thenStatement.accept(this);
+      node.elseStatement?.accept(this);
+      return;
+    }
     _condition(node.expression);
     super.visitIfStatement(node);
   }
@@ -423,6 +433,11 @@ class _Finder extends RecursiveAstVisitor<void> {
     // A look chosen by the brightness of the theme:
     // `Theme.of(context).brightness == Brightness.dark ? dark : light`.
     if (_readsOnlyBrightness(node.condition)) {
+      return;
+    }
+    if (_onlyMounted(node.condition)) {
+      node.thenExpression.accept(this);
+      node.elseExpression.accept(this);
       return;
     }
     // The condition, or the `?` of a condition that is already there.
@@ -504,8 +519,14 @@ class _Finder extends RecursiveAstVisitor<void> {
   @override
   void visitSwitchExpression(SwitchExpression node) {
     _onLine(node, 'switch');
+    // An entry that gives a literal, added to a `switch` that is already
+    // there, is data (`'ko' => '한국어'` in a table of languages). In a new
+    // `switch`, each case is a decision (`0 => 'none', _ => 'some'`).
+    final bool table = !added.contains(lineOf(node.offset));
     for (final SwitchExpressionCase c in node.cases) {
-      _onLine(c, 'switch');
+      if (!(table && _isLiteral(c.expression))) {
+        _onLine(c, 'switch');
+      }
     }
     super.visitSwitchExpression(node);
   }
@@ -582,6 +603,82 @@ const Set<String> _brightnessNames = <String>{
   'dark',
   'light',
 };
+
+/// Whether [e] is a literal value: a text with no `\$`, a number, `true`,
+/// `false` or `null`.
+bool _isLiteral(Expression e) => switch (e.unParenthesized) {
+  SimpleStringLiteral() || IntegerLiteral() || DoubleLiteral() => true,
+  BooleanLiteral() || NullLiteral() => true,
+  AdjacentStrings(:final List<StringLiteral> strings) => strings.every(
+    (StringLiteral s) => s is SimpleStringLiteral,
+  ),
+  _ => false,
+};
+
+/// Whether [e] only reads whether the widget is still on screen: `mounted`,
+/// `!mounted`, `context.mounted`, `!context.mounted`.
+bool _onlyMounted(Expression e) => switch (e.unParenthesized) {
+  SimpleIdentifier(name: 'mounted') => true,
+  PrefixedIdentifier(identifier: SimpleIdentifier(name: 'mounted')) => true,
+  PropertyAccess(propertyName: SimpleIdentifier(name: 'mounted')) => true,
+  PrefixExpression(:final Token operator, :final Expression operand)
+      when operator.lexeme == '!' =>
+    _onlyMounted(operand),
+  _ => false,
+};
+
+/// Whether [m] is a `copyWith` by another name: it gives a new object of
+/// its own class whose arguments are its parameters or its fields
+/// (`ThemeModel(mode: mode ?? this.mode, ...)`).
+bool _copiesItself(MethodDeclaration m) {
+  final ClassDeclaration? c = m.thisOrAncestorOfType<ClassDeclaration>();
+  final Expression? e = _onlyExpression(m.body);
+  final ArgumentList? arguments = e == null ? null : argumentsOf(e);
+  if (c == null || e == null || arguments == null) {
+    return false;
+  }
+  final String? built = constructionName(e)?.split('.').first;
+  bool copied(Expression x) => switch (x.unParenthesized) {
+    SimpleIdentifier() => true,
+    PropertyAccess(target: ThisExpression()) => true,
+    BinaryExpression(
+      :final Token operator,
+      :final Expression leftOperand,
+      :final Expression rightOperand,
+    )
+        when operator.lexeme == '??' =>
+      copied(leftOperand) && copied(rightOperand),
+    _ => false,
+  };
+  return built == c.namePart.typeName.lexeme &&
+      arguments.arguments.isNotEmpty &&
+      arguments.arguments.every((Argument a) => copied(a.argumentExpression)) &&
+      arguments.arguments.any(
+        (Argument a) => switch (a.argumentExpression.unParenthesized) {
+          BinaryExpression(:final Token operator) => operator.lexeme == '??',
+          _ => false,
+        },
+      );
+}
+
+/// Whether [body] only sets a value: `=> _limit = value`,
+/// `=> state = state.copyWith(limit: value)`.
+bool _onlyAssigns(FunctionBody body) {
+  final Expression? e = _onlyExpression(body);
+  if (e is! AssignmentExpression || e.operator.lexeme != '=') {
+    return false;
+  }
+  final Expression value = e.rightHandSide.unParenthesized;
+  if (_isValue(value)) {
+    return true;
+  }
+  return value is MethodInvocation &&
+      value.methodName.name == 'copyWith' &&
+      (value.realTarget == null || _isValue(value.realTarget!)) &&
+      value.argumentList.arguments.every(
+        (Argument a) => _isValue(a.argumentExpression),
+      );
+}
 
 /// The names that read the brightness itself.
 const Set<String> _brightness = <String>{

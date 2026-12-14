@@ -3362,3 +3362,90 @@ translation (fluffychat `0a3c15660`, `startedAPoll`). With the two at the
 same rank, 4 move.
 
 The hidden set is not run again: it was reviewed once, before these fixes.
+
+## Set 2, reviewed once: agent `hidden-fixes` at `341a22b`, gemini-3.5-flash-lite
+
+The 50 pull requests of set 2, chosen before the fixes of step 11,
+reviewed once on 14 December, on the Mac (`eval/results/set2/run.sh`). 50
+reviews, none failed. The model was called for 33 of them. Review: median
+2.5 s, 7.6 s at most. As for the hidden set, no expected remarks were
+written: the result says what the remarks are worth, not what was missed.
+27 pull requests got no remark; the 25 remarks are on the 23 others.
+
+| Verdict | Remarks |
+|---|---|
+| Right (18) | BeeCount #695 T3 (the skin of the page, by the model); Fladder #1063 T3 (`previousChapter`), #1067 T3 (`shiftSubtitleOffset`), #1150 T3 (the drag handlers for touch only), #1169 T3 (`ensureStarted`); Musify #1021 T3 (the sync at startup), #1022 T3 (the song kept in the statistics), #1044 T3 (the ids of the downloaded songs); YesPlayMusic #2601 T3 (the new tab of the settings, by the model); conduit #1626 T3 (mark as read or unread); finamp #1824 T3 (`isVisibleFor`); guoapp #246 T3 and #340 T3 (`available`, by platform and form factor), #249 T3 (`track`), #250 P5 (the updates of the dialog in a `Column`), #265 T3 (`rememberWindowFrame`, "a change to a method"); plezy #2964 P3 (`_buildTile`), #3033 T3 (`uncachedLocalFile`, by the model) |
+| Debatable (5) | BeeCount #613 T3 (`if (androidPlugin == null) return;`); Fladder #997 T3 (`setRefreshRateSwitching`, one `copyWith` of the state); Musify #1045 T3 (`if (playlist is! Map) return null;`); guoapp #250 T3 (`if (mounted)` before the startup checks, by the model); proxypin #991 T3 (`copy(...)`, a `copyWith` by another name) |
+| Wrong (2) | proxypin #1032 P3: `_app(...)` builds the app for `pumpWidget` in a test file; P3 is about the performance of the app. finamp #1824 P3: `_buildChildActions` returns one widget, `_DownloadedItemActionsMenu(...)`, with no child widget, which the rule leaves out ("Do not flag when: the method returns one widget with no child widget") |
+
+By pull request: 27 with no remark, 16 with right remarks only, 5 with a
+debatable remark and no wrong one, 2 with a wrong remark. 48 out of 50 with
+no wrong remark; 43 out of 50 with nothing to object to (hidden set, before
+the fixes: 48 out of 49, 40 out of 49). Of the remarks: 18 right out of 25
+(16 out of 25 in the hidden set), 5 debatable (8), 2 wrong (1).
+
+Both wrong remarks are P3, answered by the model.
+
+The evaluation with the model, the same day (agent `341a22b`, 3 runs, 162
+reviews): 87 found out of 87, none missed, no false remark, no error, as on
+12 December.
+
+## v1.1, step 12: P3 decided by the code, and the remarks of T3 that were debatable
+
+**Sets 3 and 4, chosen before the fixes.** The same rule as set 2, on the
+repositories of 700 to 1,499 stars pushed after 1 December (search of 14
+December), written in `eval/results/set3/RULE.md` before any fix of this
+step: the first 10 projects are set 3, the next 10 set 4. The rule gave 18
+projects: set 3 has 10 (50 pull requests), set 4 has 8 (40 pull requests),
+and the rule was not extended once the fixes had started. Set 3 measures
+this step; set 4 is the last measure of v1.1, reviewed once at the end.
+
+**P3, decided by the code** (`lib/src/widget_methods.dart`). The two wrong
+remarks of set 2 were P3 of the model: one in a test file, one on a method
+that returns one widget with no widget inside it, which the rule leaves
+out. P3 is a matter of structure: the code decides it, with no model. A
+method of a widget class (a class with a `build(BuildContext ...)` that
+returns a `Widget`), added by the pull request, whose return type ends with
+`Widget`, not `build()`, not `@override`, gets the remark when a widget that
+it returns holds another widget (`child`, `children`, `body`, `title`,
+`icon`... or a function given to a `...builder` argument), or when it is
+called from two places or more. The tests and the functions out of a class
+are not checked. 5 tests; 4 changes of the code made on purpose (the tests
+checked, every widget taken for a tree, `@override` not left out, the calls
+not counted) each make a test fail.
+
+| Set | Result |
+|---|---|
+| `eval/cases` | P3 on P3-flag (line 31) and P3-flag-twice (line 40), none on P3-ok and P3-ok-leaf, none on the other cases |
+| The 45 branches | P3 on #4 only (`_buildAboutSection`, line 59), as expected and as on GitHub |
+| The 50 real pull requests | no P3 |
+| 521 mined pull requests | 35 remarks in 25 pull requests, median under 0.1 s; 12 read at random, all a method that returns a tree (`Padding > FutureBuilder`, `Scaffold > AppBar`, `Material > InkWell`...) |
+
+**T3: what the hidden set and set 2 found debatable, when the cause is
+generic.** Not a behavior any more:
+
+- a `copyWith` by another name: a method that gives a new object of its
+  class from its parameters (`ThemeModel(mode: mode ?? this.mode, ...)`,
+  proxypin `copy`);
+- a method that only sets a value (`=> _limit = value`,
+  `=> state = state.copyWith(limit: value)`, Fladder);
+- the guard that Flutter asks for after an `await`: `if (!mounted) return;`,
+  `if (context.mounted)` (guoapp; one of the 20 remarks read in step 8);
+  `mounted && retry` stays a condition;
+- an entry that gives a literal, added to a `switch` that is already there
+  (`'ko' => '한국어'`, hiddify); a new `switch` is a decision, even of
+  literals (`0 => 'none', _ => 'some'`): a first version that left out any
+  `switch` of literals made an older test fail, and was changed.
+
+Kept as remarks, as their cause is not generic: a guard of `null` on a
+plugin of the platform, `exit(0)`, the drag of a desktop window, a text
+chosen by a flag. 3 tests; each fails without its fix. 382 unit tests.
+
+Measured with no model, compared with step 11:
+
+| Set | Result |
+|---|---|
+| `eval/cases` | the same |
+| The 45 branches | no T3 on #35 (`if (!mounted)`, its only behavior); #6 has 3 behaviors, not 4 |
+| The 50 real pull requests | no T3 on ente `891bf9235` (`if (!mounted)`), none on localsend `5006233` (`if (context.mounted)`, a case of the model); 6 guards `if (context.mounted)` less on localsend `06ff5c5`, which keeps its remark |
+| 521 mined pull requests | no T3 on lichess `06d420eab`: its 7 behaviors were 7 guards `if (mounted)` added after an `await` on 5 screens; 2 remarks on another line, both on a real behavior now (localsend `60d4fbb6d` leaves `if (!mounted)` for a condition on the upload) |

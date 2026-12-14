@@ -172,7 +172,7 @@ for each rule.
 
 ## How it was tested
 
-- **374 unit tests** (`dart test`): one for each check, fact and placement
+- **382 unit tests** (`dart test`): one for each check, fact and placement
   of the agent.
 - **45 test pull requests** in
   [flutter-review-example](https://github.com/marwaMejri/flutter-review-example/pulls),
