@@ -288,39 +288,23 @@ change of the code, with no coverage report):
 | With no wrong remark | 48 | 48 | 50 | 38 | 19 |
 | With nothing to object to | 40 | 43 | 47 | 32 | 18 |
 
-The 6 wrong remarks, each fixed after its set: MEM1, which took a `cancel()`
-of another task for a release (set 1); P3 twice, by the model (set 2: P3 is
-now decided by the code); P9 on `listenable: Prefs()`, and T3 by the model
-on a behavior that an added test checks (set 4); P3 on a method given as the
-builder of a `LayoutBuilder` (set 5). Each fix, run on all the sets with no
-model, removes its wrong remark and no other, except one P3 counted right in
-set 1, the same case (a method given to a `Builder`). T3 no longer goes to
-the model: it reads the coverage of the tests.
+The 6 wrong remarks were fixed after their set, and each fix was run again
+on all the sets with no model. Each case, its cause and its fix are in the
+[journal](eval/real_pull_requests.md).
 
-**T3 with the coverage of the tests**, on the 29 pull requests of sets 4 and
-5 whose tests ran: 50 remarks, each a measured fact, none wrong (a few of
-little value: branches of `? :` that choose a text, a line added to a
-`dispose()`, error paths). On OneXray #294, where 182 test files did not
-compile, T3 is not measured, where the T3 of set 4 made a wrong remark. On
-GitHub, #55 (a method that no test calls), #56 (a branch that no test takes)
-and #57 (both tested) got the expected review. With the integration tests (a
-pull request that adds a function that only a test of `integration_test/`
-calls, and one that no test calls): with the unit tests alone, T3 flags both
-and says that the integration tests did not run; with both reports, T3 flags
-only the function that no test calls.
+**T3 with the coverage of the tests:** 50 remarks on the 29 pull requests of
+sets 4 and 5 whose tests ran, none wrong. When the report cannot be trusted
+(OneXray #294: 182 test files that do not compile), T3 says that it is not
+measured instead of flagging. The tests of `integration_test/` are counted
+when their report is given.
 
-The rules decided by the code (P1, P2, P3, P5, P9, B2, MEM1, MEM3, T3, and
-M3 for the added packages) give the same result on every run, except where
-they ask the model: an object whose type the code cannot read. The rules
-judged by the model (MEM2, B4, B5, T4, M1, M2, M4, the conventions) can
-change from one run to the next; each one is a list of yes/no steps, and the
-agent checks the line of each remark.
+The rules decided by the code give the same result on every run, except for
+an object whose type the code cannot read, which goes to the model. The 8
+rules judged by the model can change from one run to the next.
 
-**Agent `v1`, the 45 test pull requests:** `gemini-3.5-flash-lite`, 44 out
-of 44 with no false remark (43 as expected on the first run);
-`openai/gpt-oss-120b`, 43 out of 45 with no false remark (38 as expected).
-The small model, with the facts and the checks of the agent, does as well as
-the large one.
+**Agent `v1`, the 45 test pull requests:** with the facts and the checks of
+the agent, `gemini-3.5-flash-lite` made no false remark (44 reviews), and
+`openai/gpt-oss-120b` none on 43 of 45.
 
 ## License
 
