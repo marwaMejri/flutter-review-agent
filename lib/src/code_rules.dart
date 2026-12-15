@@ -76,7 +76,12 @@ final Map<String, CodeCheck> codeChecks = <String, CodeCheck>{
     types: i.types,
   ),
   'T3': (CodeInput i) => _decided(
-    untestedCode(files: i.files, sources: i.sources, coverage: i.coverage),
+    untestedCode(
+      files: i.files,
+      sources: i.sources,
+      coverage: i.coverage,
+      deleted: i.deleted,
+    ),
   ),
   'MEM3': (CodeInput i) => longLivedClosures(
     files: i.files,

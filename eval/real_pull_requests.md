@@ -3603,3 +3603,66 @@ no test runs code, never that code is tested. Without the report of the
 tests, T3 is not measured.
 
 380 unit tests.
+
+**P9 on all the sets, with no model:** with the fix, the 189 pull requests
+of the 4 sets lose the P9 remark of modureader #105 and no other.
+
+**The evaluation with the model** (15 December, agent `4464185`, 3 runs of
+the 54 cases): 87 found out of 87, no false remark, no other remark, no
+review that failed; median 0.8 s. T3-flag: the line added to
+`ReleasesPage.build` never ran in its report; T3-ok: it ran.
+
+**On GitHub** (flutter-review-example, CI with `flutter test --coverage
+--branch-coverage --file-reporter json:test-results.json`, agent
+`hidden-fixes` at `4464185`):
+
+| Pull request | T3 |
+|---|---|
+| #55, `downloadSizeLabel()` with no test | `ReleaseModel.downloadSizeLabel`, added by this pull request, never ran in the tests (0 of its 4 lines that can run) |
+| #56, tested in MB only | the branch of `if (downloadSizeBytes < megabyte)` never ran, lines 69 to 71 |
+| #57, tested in MB and in KB | no remark |
+
+## v1.1, step 15: what the old T3 left, and code that moves
+
+A review of the agent before the release found:
+
+- **T3 and moved code.** The T3 of step 14 took code that a pull request
+  only moves for new code: a function moved to another file, with no test,
+  got "added by this pull request, never ran". An added line that the pull
+  request also removes, in the same file or in another one, spaces aside,
+  is now moved code, not new code. 1 test, which fails without the fix. On
+  set 4, with the coverage of the tests: the same remarks; kgka_Music_hl
+  #172 has 175 added lines that can run instead of 177 (2 moved lines).
+- **What the old T3 left in the agent.** Each request to the model still
+  said which added conditions of a widget no test renders (a list read with
+  regular expressions, for T3 only), and two options of the rules that no
+  rule uses any more: `Confirm` (a second request for T3) and
+  `Remarks: one per pull request`. All three are removed, with their tests.
+- **The names in the remarks:** a setter is `Money.euros=` and an operator
+  `Money.operator +`, as Dart names them.
+- **Generated files:** one list of their suffixes for the files that the
+  agent reviews and for T3; the files of protocol buffers (`*.pb.dart`...)
+  are now left out of the review too. None of the 189 pull requests of the
+  sets has one.
+
+- **T3 and `dart format`.** A pull request that only wraps the lines of a
+  function again (another line width, the commas that `dart format` adds)
+  changes lines, not code: a function whose code is the same before the
+  pull request, spaces, line breaks and these commas aside, is not new
+  code. 1 test with its counter-case (the same wrap, and another function
+  called).
+- **One code for B2 and P1.** Both had the same 15 lines that find the
+  methods that the pull request does not change; they now call one
+  function (`unchangedMembers`). The decisions of B2 and P1 on the 521
+  mined pull requests are identical before and after (551 rules that
+  apply, 35 remarks).
+
+With no model, the rules decided by the code give the same remarks as in
+step 14; T3 on set 4 too, with the coverage of the tests. The evaluation
+with the model after the prompt lost the facts of the old T3 (1 run of the
+54 cases): 29 found out of 29, no false remark, no review that failed.
+373 unit tests.
+
+**The evaluation of the released code** (15 December, 3 runs of the 54
+cases, `gemini-3.5-flash-lite`): 87 found out of 87, no false remark, no
+other remark, no review that failed; median 0.8 s.

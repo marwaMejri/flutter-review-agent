@@ -31,10 +31,6 @@ class Rule {
   /// links. Null when there is none.
   String? get source => _field('Source');
 
-  /// Whether the agent keeps only the first remark of the rule, from the
-  /// `Remarks` line.
-  bool get onePerPullRequest => _field('Remarks') == 'one per pull request';
-
   /// Whether the agent keeps one remark of the rule for each field, from a
   /// `Remarks: one per field` line: for MEM2, the field that stores a
   /// `BuildContext` and the line that assigns it are one problem.
@@ -62,13 +58,6 @@ class Rule {
   /// Whether the code of the agent decides the rule, with no model (see
   /// `codeChecks`), from a `Checked by: the code of the agent` line.
   bool get checkedByCode => _field('Checked by') == 'the code of the agent';
-
-  /// Whether a remark of the rule is asked again when a test of the pull
-  /// request has an added check, and kept only when the second answer flags
-  /// it too, from `Confirm: when a test of the pull request has an added
-  /// check`.
-  bool get confirmWhenChecks =>
-      _field('Confirm') == 'when a test of the pull request has an added check';
 
   /// Whether a remark of the rule must be on an object that its file does
   /// not dispose (see `disposedOnLine`), from a `Remark line: an object that

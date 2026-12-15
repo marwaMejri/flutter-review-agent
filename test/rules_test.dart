@@ -193,24 +193,6 @@ diff --git a/lib/app/router.dart b/lib/app/router.dart
     expect(rule.source, contains('[TextEditingController]'));
   });
 
-  test('reads which rules keep one remark per pull request', () {
-    final List<Rule> rules = parseRules('''
-## T8. One remark
-
-- **Remarks:** one per pull request
-- **Confirm:** when a test of the pull request has an added check
-
-## T9. Many remarks
-
-- **Level:** issue
-''');
-
-    expect(rules.first.onePerPullRequest, isTrue);
-    expect(rules.last.onePerPullRequest, isFalse);
-    expect(rules.first.confirmWhenChecks, isTrue);
-    expect(rules.last.confirmWhenChecks, isFalse);
-  });
-
   test('reads the texts that the line of a remark must contain', () {
     final List<Rule> rules = parseRules(
       File('rules/dart.md').readAsStringSync(),

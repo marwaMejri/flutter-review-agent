@@ -23,10 +23,8 @@ Every rule has the same parts:
 - **Source:** where the rule comes from.
 - **Level:** `issue` (a real cost: a bug, a leak, slower frames) or
   `suggestion` (an improvement the author can decide on).
-- **Remarks:** optional. `one per pull request`: the agent keeps the first
-  remark of the rule and refuses the others. For a rule about the whole pull
-  request. `one per field`: the agent keeps the first
-  remark of the rule for each field, for MEM2: the field that stores a
+- **Remarks:** optional. `one per field`: the agent keeps the first remark
+  of the rule for each field, for MEM2: the field that stores a
   `BuildContext` and the line that assigns it are one problem. The model does
   not get this line.
 - **Remark line:** optional, applied by the agent to the line of each
@@ -49,12 +47,6 @@ Every rule has the same parts:
   created in `build()` is B2, never MEM1. MEM3 has `MEM1`: a timer or an
   object that MEM1 flags is one problem, and releasing it also releases the
   closure that MEM3 is about. The model does not get this line.
-- **Confirm:** optional. With "when a test of the pull request has an added
-  check", a remark of the rule is asked again, with the rule
-  alone, when a test of the pull request has an added `expect` or `verify`:
-  do they test the new code? The remark is kept only when the second answer
-  flags it too. This costs one more request, only in this case. The model
-  does not get this line.
 - **Checked by:** optional. With "the code of the agent", as for P5 and P9, the
   rule is never sent to the model: the agent decides it with the Dart
   analyzer, writes its remarks, and its log says why. The rule then has a

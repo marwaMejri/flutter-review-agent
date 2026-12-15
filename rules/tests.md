@@ -21,6 +21,10 @@ the appearance reads the right widget.
   - one added line of the function ran, and each added branch ran;
   - the branch only leaves (`return;`, `break;`, `continue;`): it has no
     result to check;
+  - the pull request only moves the code (an added line that it also
+    removes, in the same file or in another one, spaces aside), or only
+    wraps it again (a function whose code is the same before it, spaces,
+    line breaks and the commas of `dart format` aside);
   - the added lines cannot run: a comment, a declaration, an import, a field
     with no value, a class with no code;
   - the file is generated (`*.g.dart`, `*.freezed.dart`, localizations), is

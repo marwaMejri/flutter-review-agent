@@ -5,6 +5,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 
+import 'changes.dart';
 import 'diff.dart';
 import 'findings.dart';
 import 'packages.dart';
@@ -384,11 +385,10 @@ Coverage readCoverage(
 }
 
 /// Whether [path], with its code [source], is made by a tool: Dart code
-/// generated from another file (`*.g.dart`, `*.freezed.dart`...), the
+/// generated from another file (see [generatedSuffixes]), the
 /// localizations, or a file that says it is generated.
 bool isGeneratedFile(String path, String source) =>
-    RegExp(r'\.(g|freezed|gr|mocks|config|pb|pbenum|pbjson|pbserver)\.dart$')
-        .hasMatch(path) ||
+    generatedSuffixes.any(path.endsWith) ||
     path.contains('/l10n/') ||
     path.contains('/generated/') ||
     source.trimLeft().startsWith('// GENERATED') ||
@@ -458,7 +458,13 @@ List<_Function> _functions(CompilationUnit unit, LineInfo info) {
     for (final ClassMember m in list) {
       switch (m) {
         case MethodDeclaration():
-          add('$owner.${m.name.lexeme}', m, m.name.offset, m.body);
+          // A setter has the name of its getter: `euros=`, as Dart names it.
+          final String name = m.isOperator
+              ? 'operator ${m.name.lexeme}'
+              : m.isSetter
+              ? '${m.name.lexeme}='
+              : m.name.lexeme;
+          add('$owner.$name', m, m.name.offset, m.body);
         case ConstructorDeclaration():
           final String? named = m.name?.lexeme;
           add(
@@ -683,7 +689,8 @@ typedef _Untested = ({
 });
 
 /// T3 decided by the code, from the coverage report and the results of the
-/// tests: a remark on each function of `lib/` where the pull request adds
+/// tests. Code that the pull request moves (see [deleted]) is not new code.
+/// A remark on each function of `lib/` where the pull request adds
 /// lines that can run, and none of them ran in the tests; and in a function
 /// that ran, on each branch (`if`, `else`, a `case`, a branch of `? :`, a
 /// `catch`) that holds an added line, where no line ran. Generated files and
@@ -694,7 +701,22 @@ typedef _Untested = ({
   required List<DiffFile> files,
   required Map<String, String> sources,
   required Coverage? coverage,
+  List<DiffFile> deleted = const <DiffFile>[],
 }) {
+  // Code that the pull request moves is not new: an added line that it also
+  // removes, in the same file or in another one, spaces aside.
+  // Spaces and the commas that `dart format` adds before a closing bracket
+  // or at the end of a line are not code.
+  String bare(String line) => line
+      .replaceAll(RegExp(r'\s+'), '')
+      .replaceAll(RegExp(r',(?=[)\]}])'), '')
+      .replaceAll(RegExp(r',$'), '');
+  final Set<String> removed = <String>{
+    for (final DiffFile file in <DiffFile>[...files, ...deleted])
+      for (final List<String> lines in file.removedBefore.values)
+        for (final String line in lines)
+          if (bare(line).isNotEmpty) bare(line),
+  };
   final List<DiffFile> changed = <DiffFile>[
     for (final DiffFile file in files)
       if (inPackage(file.path).startsWith('lib/') &&
@@ -751,7 +773,9 @@ typedef _Untested = ({
     final Map<int, int>? hits = coverage.lines[file.path];
     final Set<int> added = <int>{
       for (final int l in file.addedLines)
-        if (!ignored.contains(l)) l,
+        if (!ignored.contains(l) &&
+            !removed.contains(bare(file.newLineText[l] ?? '')))
+          l,
     };
     final parsed = parseString(content: source, throwIfDiagnostics: false);
     final LineInfo info = parsed.lineInfo;
@@ -769,7 +793,28 @@ typedef _Untested = ({
       return first >= start && last <= end + 1;
     }
 
+    // A function whose code is the same before the pull request, spaces and
+    // line breaks aside, is not new code: `dart format` that wraps its
+    // lines in another way changes the lines, not the code.
+    final String before = file.deleted ? '' : oldSource(source, file);
+    final beforeParsed = parseString(
+      content: before,
+      throwIfDiagnostics: false,
+    );
+    final List<String> beforeText = before.split('\n');
+    String codeOf(_Function f, List<String> lines) =>
+        bare(lines.sublist(f.first - 1, f.last).join());
+    final Map<String, String> unchanged = <String, String>{
+      for (final _Function f in _functions(
+        beforeParsed.unit,
+        beforeParsed.lineInfo,
+      ))
+        f.name: codeOf(f, beforeText),
+    };
     for (final _Function f in _functions(parsed.unit, info)) {
+      if (unchanged[f.name] == codeOf(f, text)) {
+        continue;
+      }
       // The added lines of the function that can run: as the report gives
       // them; in a file that no test loads, the lines of its body with code.
       final List<int> mine = hits != null
@@ -799,7 +844,7 @@ typedef _Untested = ({
           file: file.path,
           name: f.name,
           branch: null,
-          added: file.addedLines.contains(f.nameLine),
+          added: added.contains(f.nameLine),
           loaded: hits != null,
           line: mine.first,
           lastLine: mine.last,

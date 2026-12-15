@@ -23,3 +23,17 @@ String packageRoot(String path) {
 /// The path of [path] inside its package (see [packageRoot]): `lib/a.dart`
 /// for `packages/core/lib/a.dart`.
 String inPackage(String path) => path.substring(packageRoot(path).length);
+
+/// Suffixes of generated Dart files: nobody writes them by hand, so nobody
+/// should review them.
+const List<String> generatedSuffixes = <String>[
+  '.g.dart',
+  '.freezed.dart',
+  '.gr.dart',
+  '.config.dart',
+  '.mocks.dart',
+  '.pb.dart',
+  '.pbenum.dart',
+  '.pbjson.dart',
+  '.pbserver.dart',
+];

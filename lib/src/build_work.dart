@@ -83,23 +83,13 @@ workInBuild({
     }
     final String location = 'project:${file.path}';
     final String? source = sources[file.path];
-    final String old = file.deleted
-        ? deletedSource(file)
-        : source == null
-        ? ''
-        : oldSource(source, file);
     // Code that the pull request does not change does the same work before
     // and after it: no need to read its types.
-    final Map<String, String> oldCode = _buildCode(_parse(old));
-    final Map<String, String> newCode = source == null || file.deleted
-        ? const <String, String>{}
-        : _buildCode(_parse(source));
-    final Set<String> same = oldCode['#imports'] != newCode['#imports']
-        ? const <String>{}
-        : <String>{
-            for (final MapEntry<String, String> e in oldCode.entries)
-              if (newCode[e.key] == e.value) e.key,
-          };
+    final (:String old, :Set<String> same) = unchangedMembers(
+      file,
+      source,
+      _buildCode,
+    );
     final String oldLocation = '$location#before';
     types.setSource(oldLocation, old);
     before.addAll(_works(file, oldLocation, old, types, same: same));
@@ -197,9 +187,6 @@ workInBuild({
     undecided: undecided,
   );
 }
-
-CompilationUnit _parse(String source) =>
-    parseString(content: source, throwIfDiagnostics: false).unit;
 
 /// The code that [unit] runs while it builds, by `class#name`, and its
 /// imports under the key `#imports`.

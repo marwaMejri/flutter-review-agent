@@ -81,16 +81,6 @@ class ReviewResult {
   final String? timing;
 }
 
-/// Suffixes of generated Dart files: nobody writes them by hand, so nobody
-/// should review them.
-const List<String> generatedSuffixes = <String>[
-  '.g.dart',
-  '.freezed.dart',
-  '.gr.dart',
-  '.config.dart',
-  '.mocks.dart',
-];
-
 /// Returns true for the files the agent reviews: Dart code written by hand,
 /// and the pubspec of each package.
 bool isReviewed(String path) =>
@@ -192,12 +182,6 @@ Future<ReviewResult> review({
           case final String name)
         name: root,
   };
-  // Read in the whole files, also when the model gets the changed parts only.
-  final List<String> widgetLines = untestedWidgetLines(
-    files,
-    sources,
-    deletedFiles: deleted,
-  );
   final TypeIndex types = TypeIndex(
     read: (String path) => readSource?.call(path),
     packages: packages,
@@ -318,7 +302,6 @@ Future<ReviewResult> review({
             testFiles: testFiles,
             testExpects: testExpects,
             packages: packages,
-            widgetLines: widgetLines,
           ),
         ),
       );
@@ -430,9 +413,8 @@ Future<ReviewResult> review({
   // a line of the diff, by construction.
   final List<Finding> placed = <Finding>[...fromModel, ...codeFindings];
 
-  // A rule marked "one per pull request" keeps its first remark only, and a
-  // rule marked "one per field" its first remark for each field. Two remarks
-  // of a rule on the same line are one.
+  // A rule marked "one per field" keeps its first remark for each field. Two
+  // remarks of a rule on the same line are one.
   final Set<String> seen = <String>{};
   final List<Finding> accepted = <Finding>[];
   for (final Finding finding in placed) {
@@ -442,9 +424,6 @@ Future<ReviewResult> review({
       );
       continue;
     }
-    final bool once = sent.any(
-      (Rule rule) => rule.id == finding.rule && rule.onePerPullRequest,
-    );
     final bool perField = sent.any(
       (Rule rule) => rule.id == finding.rule && rule.onePerField,
     );
@@ -457,11 +436,7 @@ Future<ReviewResult> review({
                 '',
           )
         : null;
-    if (once && !seen.add(finding.rule)) {
-      rejected.add(
-        RejectedFinding(finding, 'one remark of this rule per pull request'),
-      );
-    } else if (field != null && !seen.add('${finding.rule} $field')) {
+    if (field != null && !seen.add('${finding.rule} $field')) {
       rejected.add(
         RejectedFinding(
           finding,
@@ -598,69 +573,8 @@ Future<ReviewResult> review({
     }
   }
 
-  // A rule marked "Confirm", such as T3, is asked again, alone, when a test
-  // of the pull request has an added check (do these checks test the new
-  // code?): a model was seen to answer both ways in the same case. The
-  // remark is kept only when the second answer flags it too. When the agent
-  // already gives the lines that no test renders, there is nothing to judge.
-  // A failed second request keeps the remark.
-  final List<Finding> confirmed = <Finding>[];
-  final Map<String, String?> secondAnswers = <String, String?>{};
-  final Map<String, String> secondFailures = <String, String>{};
+  // What the review says about the second answers (conventions).
   final Set<String> confirmations = <String>{};
-  for (final Finding finding in shown) {
-    final Rule? rule = sent
-        .where((Rule r) => r.id == finding.rule && r.confirmWhenChecks)
-        .firstOrNull;
-    final bool judged = testExpects.isNotEmpty && widgetLines.isEmpty;
-    if (rule == null || !judged) {
-      confirmed.add(finding);
-      continue;
-    }
-    if (!secondAnswers.containsKey(rule.id)) {
-      try {
-        secondAnswers[rule.id] = await _ask(
-          client,
-          buildUserPrompt(
-            rules: <Rule>[rule],
-            files: files,
-            sources: changedPartsOnly ? const <String, String>{} : sources,
-            testFiles: testFiles,
-            testExpects: testExpects,
-            packages: packages,
-            widgetLines: widgetLines,
-          ),
-        );
-      } on Exception catch (error) {
-        secondAnswers[rule.id] = null;
-        secondFailures[rule.id] = _failure(error);
-      }
-    }
-    final String? again = secondAnswers[rule.id];
-    if (again == null ||
-        parseFindings(again).any((Finding f) => f.rule == rule.id)) {
-      confirmed.add(finding);
-      confirmations.add(
-        again == null
-            ? '${rule.id} could not be asked a second time '
-                  '(${secondFailures[rule.id]}): the first answer is kept.'
-            : '${rule.id} was asked a second time, alone: both answers flag '
-                  'it.',
-      );
-    } else {
-      final String? reason = parseChecks(again)
-          .where((RuleCheck check) => check.rule == rule.id)
-          .firstOrNull
-          ?.reason;
-      rejected.add(
-        RejectedFinding(
-          finding,
-          'not flagged again by a second answer'
-          '${reason == null ? '' : ': $reason'}',
-        ),
-      );
-    }
-  }
 
   // A CONVENTION remark is asked again too, with the conventions alone: a
   // model was seen to put a good practice of its own on the ID of a real
@@ -671,7 +585,7 @@ Future<ReviewResult> review({
   String? conventionsAgain;
   String? conventionsFailure;
   bool conventionsAsked = false;
-  for (final Finding finding in confirmed) {
+  for (final Finding finding in shown) {
     if (finding.rule != conventionRuleId) {
       reviewed.add(finding);
       continue;

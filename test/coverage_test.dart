@@ -529,6 +529,133 @@ class Sync {
       expect(d.findings.single.message, contains('No test loads'));
     });
 
+    test('leaves out the code that the pull request moves', () {
+      // `total` moves from lib/old.dart to lib/prices.dart, with no test.
+      const String moved = '''
+class Prices {
+  int total(List<int> items) {
+    var sum = 0;
+    for (final int i in items) {
+      sum += i;
+    }
+    return sum;
+  }
+}
+''';
+      String diff(String changedLine) => <String>[
+        'diff --git a/lib/old.dart b/lib/old.dart',
+        'deleted file mode 100644',
+        '--- a/lib/old.dart',
+        '+++ /dev/null',
+        '@@ -1,4 +0,0 @@',
+        '-int total(List<int> items) {',
+        '-  var sum = 0;',
+        '-  for (final int i in items) {',
+        '-    sum += i;',
+        diffOf('lib/prices.dart', moved.replaceFirst('sum += i;', changedLine)),
+      ].join('\n');
+      Decision decide(String changedLine) => untestedCode(
+        files: parseDiff(diff(changedLine)),
+        deleted: parseDeletedFiles(diff(changedLine)),
+        sources: <String, String>{
+          'lib/prices.dart': moved.replaceFirst('sum += i;', changedLine),
+        },
+        coverage: readCoverage(
+          <CoverageReport>[
+            (
+              path: 'coverage/lcov.info',
+              content: lcovOf('lib/prices.dart', <int, int>{
+                3: 0,
+                4: 0,
+                5: 0,
+                7: 0,
+              }),
+            ),
+          ],
+          (String path) => path == 'lib/prices.dart'
+              ? moved.replaceFirst('sum += i;', changedLine)
+              : null,
+          results: <TestResults>[
+            (path: 'test-results.json', content: resultsOf(<String>[])),
+          ],
+        ),
+      );
+      // Moved as it was: only `return sum;` is new, and it never ran.
+      final Decision same = decide('sum += i;');
+      expect(same.findings, hasLength(1));
+      expect(
+        same.findings.single.message,
+        startsWith('The line that this pull request adds to `Prices.total`'),
+      );
+      // Moved with a changed line: the changed line and `return sum;`.
+      final Decision changed = decide('sum += i * 2;');
+      expect(
+        changed.findings.single.message,
+        startsWith('The 2 lines that this pull request adds to `Prices.total`'),
+      );
+    });
+
+    test('leaves out a function that `dart format` only wraps again', () {
+      const String after = '''
+class Release {
+  String label(String version, String date) {
+    return format(
+      version,
+      date,
+    );
+  }
+}
+''';
+      String diff(String newCall) => <String>[
+        'diff --git a/lib/release.dart b/lib/release.dart',
+        '--- a/lib/release.dart',
+        '+++ b/lib/release.dart',
+        '@@ -1,6 +1,9 @@',
+        ' class Release {',
+        '   String label(String version, String date) {',
+        '-    return format(version, date);',
+        '+    return $newCall(',
+        '+      version,',
+        '+      date,',
+        '+    );',
+        '   }',
+        ' }',
+      ].join('\n');
+      Decision decide(String newCall) => t3(
+        <String, String>{
+          'lib/release.dart': after.replaceFirst('format(', '$newCall('),
+        },
+        diff(newCall),
+        <String, Map<int, int>>{
+          'lib/release.dart': <int, int>{3: 0},
+        },
+      );
+      expect(decide('format').findings, isEmpty);
+      // The same wrap, and another function called: new code.
+      expect(decide('formatShort').findings, hasLength(1));
+    });
+
+    test('names a setter and an operator as Dart does', () {
+      const String code = '''
+class Money {
+  int cents = 0;
+  set euros(int v) => cents = v * 100;
+  Money operator +(Money o) => Money();
+}
+''';
+      final Decision d = t3(
+        <String, String>{'lib/money.dart': code},
+        diffOf('lib/money.dart', code),
+        <String, Map<int, int>>{
+          'lib/money.dart': <int, int>{3: 0, 4: 0},
+        },
+      );
+      expect(<String>[
+        for (final Finding f in d.findings)
+          RegExp('`([^`]+)`').firstMatch(f.message)!.group(1)!,
+      ], unorderedEquals(<String>['Money.euros=', 'Money.operator +']));
+    });
+
     test('says when the integration tests did not run', () {
       final Decision d = t3(
         <String, String>{'lib/prices.dart': service},

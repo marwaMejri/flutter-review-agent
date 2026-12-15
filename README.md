@@ -68,8 +68,6 @@ linked), is in [`rules/`](rules/).
    them in the request:
    - the test files of the pull request and their added checks (`expect`,
      `verify`, `blocTest` arguments);
-   - the added conditions of a widget when no test of the pull request
-     renders a widget;
    - the feature and the layer of each added import;
    - the added exports of the SDK Material or Cupertino.
 4. **The agent checks every remark before it is written:**
@@ -170,7 +168,8 @@ flutter test --coverage --branch-coverage --file-reporter json:test-results.json
   file that no test loads); in a function that ran, a branch with an added
   line that never ran (an `if`, an `else`, a `case`, a branch of `? :`, a
   `catch`). A branch that only leaves (`return;`) has no result to check,
-  and gets no remark.
+  and gets no remark; neither does code that the pull request only moves,
+  or only wraps again with `dart format`.
 - **At most 3 remarks** for a pull request: the functions first, then the
   `build` methods, then the branches, then the `catch` blocks. The third
   names the others. Generated files are left out, and so are the lines kept
@@ -222,74 +221,90 @@ for each rule.
 
 ## How it was tested
 
-- **380 unit tests** (`dart test`): one for each check, fact and placement
+- **373 unit tests** (`dart test`): one for each check, fact and placement
   of the agent.
-- **45 test pull requests** in
+- **54 evaluation cases** (`eval/cases`, `dart run tool/eval.dart`), each
+  with its expected remarks written before the run: a case to flag and a
+  trap for each rule, and challenges (a prompt injection in the code or in
+  the description, a large file, code that no test covers).
+- **48 test pull requests** in
   [flutter-review-example](https://github.com/marwaMejri/flutter-review-example/pulls),
-  each with its expected remarks written before the run: 21 features of a
-  real app (4 with no expected remark), 9 challenges (a prompt injection in
-  the code, a generated file, a new file of 448 lines, moved code, traps...)
-  and 15 cases at the edge of a rule (a mocktail `verify`, a
-  `TweenAnimationBuilder`, a pub workspace...).
-- **50 merged pull requests of 8 open-source projects**, written by other
-  developers, each remark judged by reading the code:
-  [flutter/samples](https://github.com/flutter/samples),
+  reviewed by the Action on GitHub: 21 features of a real app, 9 challenges
+  (a prompt injection, a generated file, a new file of 448 lines, moved
+  code...), 15 cases at the edge of a rule (a mocktail `verify`, a
+  `TweenAnimationBuilder`, a pub workspace...), and 3 for T3 with the
+  coverage of the tests (#55 to #57).
+- **239 merged pull requests of 46 open-source projects**, written by other
+  developers, each remark judged by reading the code: 50 of 8 projects for
+  v1 ([flutter/samples](https://github.com/flutter/samples),
   [immich](https://github.com/immich-app/immich),
   [localsend](https://github.com/localsend/localsend),
-  [bloc](https://github.com/felangel/bloc), and 4 blind sets:
-  [lichess mobile](https://github.com/lichess-org/mobile) (Riverpod),
-  [thunder](https://github.com/thunder-app/thunder) (`flutter_bloc`),
-  [ente](https://github.com/ente-io/ente) (a monorepo) and
-  [FluffyChat](https://github.com/krille-chan/fluffychat). A blind set is
-  picked by a rule written before the run (the most recent merged pull
-  requests that change 20 to 400 lines of Dart under `lib/`), and no fix of
-  the agent comes from it.
-- **Two models:** a small one (`gemini-3.5-flash-lite`, Gemini) and a large
-  one (`openai/gpt-oss-120b`, Groq), on the free plans of their providers.
+  [bloc](https://github.com/felangel/bloc),
+  [lichess mobile](https://github.com/lichess-org/mobile),
+  [thunder](https://github.com/thunder-app/thunder),
+  [ente](https://github.com/ente-io/ente),
+  [FluffyChat](https://github.com/krille-chan/fluffychat)), and 4 sets of
+  189 for v1.1, from 38 other projects. Each set is picked by a rule written
+  before the run (the most recent merged pull requests of the projects that
+  fit, changing 20 to 400 lines of Dart under `lib/`), is reviewed once, and
+  its result is written as it is.
+- **T3 on real tests:** the tests of the pull requests of the last set were
+  run at the commit of their merge (`flutter test --coverage
+  --branch-coverage --file-reporter json:...`), and T3 read their reports.
+- **Models:** `gemini-3.5-flash-lite` (Gemini); for v1, also
+  `openai/gpt-oss-120b` (Groq), on the free plans of their providers.
 - **Every error is in the log**
   [`eval/real_pull_requests.md`](eval/real_pull_requests.md): the remark, its
-  cause when the answer of the model shows it, and the fix with the run after
-  it.
+  cause, and the fix with the run after it.
 
 ## Measured results
 
-Agent `v1`. A pull request counts as expected when the review has every
-expected remark, on the expected line, and no other remark.
+**Agent `v1.1`, the 54 evaluation cases**, `gemini-3.5-flash-lite`, 3 runs
+of each case:
 
-**The 45 test pull requests**
+| | Result |
+|---|---|
+| Expected remarks found | 87 out of 87 |
+| False remarks on the cases with no problem | 0 |
+| Other remarks on the cases with a problem | 0 |
+| Reviews that failed | 0 |
+| Median time of a review | 0.8 s |
 
-| Model | As expected (first run) | With no false remark |
-|---|---|---|
-| `gemini-3.5-flash-lite` | 43 out of 44 (98 %) | 44 out of 44 (100 %) |
-| `openai/gpt-oss-120b` | 38 out of 45 (84 %) | 43 out of 45 (96 %) |
+**The 4 sets of real pull requests**, each reviewed once, before the fixes
+that its errors led to:
 
-One pull request of the Gemini run (#5) was answered by another model of
-the preset and is not counted. After a second run of the 3 pull requests
-that were not as expected or not counted: 45 out of 45.
+| | Set 1 | Set 2 | Set 3 | Set 4 |
+|---|---|---|---|---|
+| Pull requests | 49 | 50 | 50 | 40 |
+| With no wrong remark | 48 | 48 | 50 | 38 |
+| With nothing to object to | 40 | 43 | 47 | 32 |
 
-With `gpt-oss-120b`, the 7 pull requests not as expected are 2 false T3
-(suggestions), 4 missed remarks (P5, T5, P9, 2 conventions of one pull
-request) and 1 MEM1 added on a stream subscription that is never cancelled
-(true, but MEM3 already flags the line). The small model, with the facts and
-the checks of the agent, does as well as the large one.
+The 5 wrong remarks, each fixed after its set: MEM1, which took a
+`cancel()` of another task for a release (set 1); P3 twice, by the model (set 2: P3 is
+now decided by the code); P9 on `listenable: Prefs()`, and T3 by the model
+on a behavior that an added test checks (set 4). With the fix of P9, the
+189 pull requests lose this one P9 remark and no other. T3 no longer goes to
+the model: it reads the coverage of the tests.
 
-**50 real pull requests, `gemini-3.5-flash-lite`**
+**T3 with the coverage of the tests**, on the 17 pull requests of set 4
+whose tests ran: 26 remarks, each a measured fact, none wrong (4 of little
+value: 3 branches of `? :` that choose a text, 1 line added to a
+`dispose()`). On OneXray #294, where 182 test files did not compile, T3 is
+not measured, where the T3 of set 4 made a wrong remark. On GitHub, #55
+(a method that no test calls), #56 (a branch that no test takes) and #57
+(both tested) got the expected review.
 
-| | All 50 | The 25 of the blind sets |
-|---|---|---|
-| Pull requests with no false remark | 46 (92 %) | 23 (92 %) |
-| Remarks right or debatable | 24 out of 28 (86 %) | 15 out of 17 (88 %) |
-| Pull requests with no remark, rightly | 22 | 9 |
+The rules decided by the code (P1, P2, P3, P5, P9, B2, MEM1, MEM3, T3, and
+M3 for the added packages) give the same result on every run. The rules
+judged by the model (MEM2, B4, B5, T4, M1, M2, M4, the conventions) can
+change from one run to the next; each one is a list of yes/no steps, and
+the agent checks the line of each remark.
 
-The 4 false remarks: T3 on a refactor and on wiring code (suggestions), T4
-on a test that reads its own style (issue), P5 on the items of a popup menu
-(suggestion). Each one is in the log with its cause. 1 remark was missed
-(T3, debatable).
-
-The checks that the agent computes give the same result on every run. The
-answers that need the judgment of the model change from one run to the
-next: P5 on test pull request #5 was found in 3 runs out of 4. The rules
-that need the most judgment, T3 above all, are suggestions for that reason.
+**Agent `v1`, the 45 test pull requests:** `gemini-3.5-flash-lite`, 44 out
+of 44 with no false remark (43 as expected on the first run);
+`openai/gpt-oss-120b`, 43 out of 45 with no false remark (38 as expected).
+The small model, with the facts and the checks of the agent, does as well as
+the large one.
 
 ## License
 

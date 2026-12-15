@@ -1,33 +1,3 @@
-final RegExp _widgetClass = RegExp(
-  r'\bclass\s+\w+(?:<[^{]*?>)?\s+extends\s+\w*(?:Widget|State)\b[^{]*\{',
-);
-final RegExp _conditionOrAction = RegExp(
-  r'\bif\s*\(|\bswitch\b|\bcase\b|\s\?\s|^\s*\?\s|\?\?|'
-  r'\bon[A-Z]\w*\s*:|\bsetState\s*\(',
-);
-
-/// The lines of [source] with a condition or an action (`if`, `? :`, `??`,
-/// `switch`, `case`, an `on...:` callback, `setState(`) inside a widget or
-/// `State` class: a class that extends a class whose name ends with `Widget`
-/// or `State`, such as `StatelessWidget`, `ConsumerWidget` or
-/// `State<Counter>`. Comments and the text of strings are left out.
-Set<int> widgetConditionLines(String source) {
-  final String text = source.replaceAll('\r\n', '\n');
-  final String code = _codeOnly(text);
-  final List<String> lines = code.split('\n');
-  final Set<int> found = <int>{};
-  for (final Match match in _widgetClass.allMatches(code)) {
-    final int open = match.end - 1;
-    final int last = _lineOf(text, _closing(code, open));
-    for (int line = _lineOf(text, open); line <= last; line++) {
-      if (_conditionOrAction.hasMatch(lines[line - 1])) {
-        found.add(line);
-      }
-    }
-  }
-  return found;
-}
-
 final RegExp _callbackArgument = RegExp(r'\bon[A-Z]\w*\s*:');
 
 /// The lines of [source] inside a function given to a callback argument,
@@ -70,19 +40,6 @@ String _argument(String call, int from) {
     }
   }
   return call.substring(from, end);
-}
-
-/// The position of the bracket that closes the one at [at].
-int _closing(String code, int at) {
-  int depth = 0;
-  for (int i = at; i < code.length; i++) {
-    if ('([{'.contains(code[i])) {
-      depth++;
-    } else if (')]}'.contains(code[i]) && --depth == 0) {
-      return i;
-    }
-  }
-  return code.length - 1;
 }
 
 int _lineOf(String text, int position) =>

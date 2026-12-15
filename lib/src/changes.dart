@@ -1,3 +1,6 @@
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/analysis/utilities.dart';
+
 import 'dart_model.dart';
 import 'diff.dart';
 
@@ -33,6 +36,37 @@ String deletedSource(DiffFile file) {
   return <String>[
     for (final int number in numbers) ...file.diffRemovedBefore[number]!,
   ].join('\n');
+}
+
+/// The code of [file] before the pull request, and the members whose code
+/// is the same before and after it: [codeOf] gives the code of each member
+/// of a file by a key, and its imports under the key `#imports`. A member
+/// that the pull request does not change, in a file whose imports do not
+/// change, does the same before and after it (B2, P1): its types need no
+/// new lookup.
+({String old, Set<String> same}) unchangedMembers(
+  DiffFile file,
+  String? source,
+  Map<String, String> Function(CompilationUnit unit) codeOf,
+) {
+  final String old = file.deleted
+      ? deletedSource(file)
+      : source == null
+      ? ''
+      : oldSource(source, file);
+  CompilationUnit parse(String code) =>
+      parseString(content: code, throwIfDiagnostics: false).unit;
+  final Map<String, String> before = codeOf(parse(old));
+  final Map<String, String> after = source == null || file.deleted
+      ? const <String, String>{}
+      : codeOf(parse(source));
+  final Set<String> same = before['#imports'] != after['#imports']
+      ? const <String>{}
+      : <String>{
+          for (final MapEntry<String, String> e in before.entries)
+            if (after[e.key] == e.value) e.key,
+        };
+  return (old: old, same: same);
 }
 
 /// One change of a pull request, found by comparing the declarations of a
