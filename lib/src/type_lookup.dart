@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:http/http.dart' as http;
 
 import 'packages.dart';
+import 'syntax.dart';
 
 /// Where the agent reads the code of the types that the project uses: the
 /// Flutter framework, the Dart SDK, and the packages of pub.dev. None is
@@ -155,10 +155,7 @@ class TypeIndex {
   void setSource(String location, String source) {
     _texts[location] = source;
     _outlines.remove(location);
-    _units[location] = parseString(
-      content: source,
-      throwIfDiagnostics: false,
-    ).unit;
+    _units[location] = parseDart(source).unit;
     _forget(location);
   }
 
@@ -208,9 +205,7 @@ class TypeIndex {
 
   CompilationUnit? _unit(String location) => _units.putIfAbsent(location, () {
     final String? code = _text(location);
-    return code == null
-        ? null
-        : parseString(content: code, throwIfDiagnostics: false).unit;
+    return code == null ? null : parseDart(code).unit;
   });
 
   /// The location of the file that [uri] names, from the file at [from].

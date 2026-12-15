@@ -1,4 +1,3 @@
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 
@@ -65,10 +64,7 @@ CodeDecision widgetMethods(List<DiffFile> files, Map<String, String> sources) {
         !inPackage(file.path).startsWith('lib/')) {
       continue;
     }
-    final CompilationUnit unit = parseString(
-      content: source,
-      throwIfDiagnostics: false,
-    ).unit;
+    final CompilationUnit unit = parseDart(source).unit;
     int lineOf(int offset) => unit.lineInfo.getLocation(offset).lineNumber;
     for (final ClassDeclaration c
         in unit.declarations.whereType<ClassDeclaration>()) {

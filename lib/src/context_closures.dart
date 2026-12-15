@@ -1,4 +1,3 @@
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
@@ -9,6 +8,7 @@ import 'disposal.dart';
 import 'findings.dart';
 import 'packages.dart';
 import 'type_lookup.dart';
+import 'syntax.dart';
 
 /// A closure that reads `context`, kept by an object that can outlive the
 /// widget (MEM3), or that the code cannot decide. [key] names where it is
@@ -135,7 +135,7 @@ List<_Kept> _kept(
   String source,
   TypeIndex types,
 ) {
-  final result = parseString(content: source, throwIfDiagnostics: false);
+  final result = parseDart(source);
   final LineInfo lineInfo = result.lineInfo;
   int lineOf(int offset) => lineInfo.getLocation(offset).lineNumber;
   final Set<String> prefixes = importPrefixes(result.unit);

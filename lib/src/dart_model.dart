@@ -1,7 +1,8 @@
 import 'package:analyzer/dart/analysis/results.dart';
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
+
+import 'syntax.dart';
 
 /// One declaration of a Dart file, as the Dart analyzer reads it: a type
 /// (class, mixin, enum, extension, extension type), a typedef, a top-level
@@ -143,10 +144,7 @@ class DartFile {
 /// and no package of the project. A file with a syntax error gives a
 /// [DartFile.error] and no declaration.
 DartFile readDartFile(String content) {
-  final ParseStringResult result = parseString(
-    content: content,
-    throwIfDiagnostics: false,
-  );
+  final ParseStringResult result = parseDart(content);
   int line(int offset) => result.lineInfo.getLocation(offset).lineNumber;
   if (result.errors.isNotEmpty) {
     return DartFile(

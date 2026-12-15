@@ -823,6 +823,74 @@ class _BadgeState extends State<Badge> {
     expect(result.checks.single.applies, isTrue);
   });
 
+  group('a file', () {
+    const String badge = '''
+class _BadgeState extends State<Badge> {
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    builder: (BuildContext context, Widget? child) => Opacity(
+      opacity: _controller.value,
+      child: DecoratedBox(decoration: BoxDecoration(color: colors.primary)),
+    ),
+  );
+''';
+    Future<ReviewResult> reviewBadge(String code) => review(
+      diff: <String>[
+        'diff --git a/lib/badge.dart b/lib/badge.dart',
+        'new file mode 100644',
+        '--- /dev/null',
+        '+++ b/lib/badge.dart',
+        '@@ -0,0 +1,${code.split('\n').length} @@',
+        for (final String line in code.split('\n')) '+$line',
+      ].join('\n'),
+      rules: <Rule>[
+        Rule(
+          id: 'P9',
+          title: 't',
+          text: '## P9. t\n\n- **Checked by:** the code of the agent',
+        ),
+      ],
+      client: ModelClient(
+        provider: 'test-provider',
+        baseUrl: 'https://example.com/v1/',
+        models: <String>['test-model'],
+        apiKey: 'test-key',
+        httpClient: MockClient(
+          (http.Request request) async => http.Response('{}', 500),
+        ),
+      ),
+      readSource: (String path) => path == 'lib/badge.dart' ? code : null,
+    );
+
+    test('written for an older Dart is read in that version', () async {
+      // Since Dart 3.13, a parameter that declares no field cannot be
+      // `final`: right in a package of Dart 3.12.
+      final ReviewResult result = await reviewBadge(
+        '$badge\n  void log(final String message) {}\n}',
+      );
+
+      expect(result.accepted.single.rule, 'P9');
+      expect(result.accepted.single.line, 6);
+      expect(result.note, isNull);
+    });
+
+    test('that the analyzer of the agent cannot read gets no remark of the code, and the review says '
+        'why', () async {
+      final ReviewResult result = await reviewBadge(
+        '$badge\n  int count() {\n    return 1\n  }\n}',
+      );
+
+      expect(result.accepted, isEmpty);
+      expect(
+        result.note,
+        allOf(
+          contains('could not read `lib/badge.dart` (line 11: '),
+          contains('the rules that it decides give no remark in this file'),
+        ),
+      );
+    });
+  });
+
   test(
     'decides P5 with its code, with the files that the file imports',
     () async {

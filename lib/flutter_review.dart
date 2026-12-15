@@ -10,6 +10,7 @@ import 'src/model_client.dart';
 import 'src/packages.dart';
 import 'src/prompt.dart';
 import 'src/rules.dart';
+import 'src/syntax.dart';
 import 'src/type_lookup.dart';
 
 export 'src/builders.dart';
@@ -163,6 +164,29 @@ Future<ReviewResult> review({
         if (readSource(file.path) case final String source) file.path: source,
   };
 
+  // A changed Dart file that the analyzer of the agent reads in none of the
+  // language versions that it knows (a syntax newer than it, or an error):
+  // the rules decided by the code do not read it, rather than read the tree
+  // that the analyzer rebuilds around the error, and the review says so.
+  final Map<String, String> unreadable = <String, String>{
+    for (final MapEntry<String, String>(key: String path, value: String code)
+        in sources.entries)
+      if (path.endsWith('.dart'))
+        if (dartSyntaxError(code) case final String error) path: error,
+  };
+  final List<String> unreadableFiles = <String>[
+    for (final MapEntry<String, String>(key: String path, value: String error)
+        in unreadable.entries)
+      '`$path` ($error)',
+  ];
+  final String? unreadableNote = unreadable.isEmpty
+      ? null
+      : 'The code of the agent, which reads Dart up to '
+            '${latestDartLanguage.major}.${latestDartLanguage.minor}, could '
+            'not read ${unreadableFiles.join(', ')}: the rules that it '
+            'decides give no remark in '
+            '${unreadable.length == 1 ? 'this file' : 'these files'}.';
+
   final List<String> testFiles = <String>[
     for (final DiffFile file in files)
       if (isTestFile(file.path)) file.path,
@@ -196,9 +220,15 @@ Future<ReviewResult> review({
     }
   }
   final CodeInput input = (
-    files: files,
+    files: <DiffFile>[
+      for (final DiffFile file in files)
+        if (!unreadable.containsKey(file.path)) file,
+    ],
     deleted: deleted,
-    sources: sources,
+    sources: <String, String>{
+      for (final MapEntry<String, String> e in sources.entries)
+        if (!unreadable.containsKey(e.key)) e.key: e.value,
+    },
     read: (String path) => readSource?.call(path),
     types: types,
     coverage: codeRules.any((Rule r) => r.id == 'T3')
@@ -259,6 +289,7 @@ Future<ReviewResult> review({
       accepted: <Finding>[],
       rejected: <RejectedFinding>[],
       reviewedFiles: <String>[for (final DiffFile file in files) file.path],
+      note: unreadableNote,
     );
   }
 
@@ -645,7 +676,11 @@ Future<ReviewResult> review({
   client
     ..answeredBy = reviewedBy
     ..answeredByDiscoveredModel = reviewedByDiscoveredModel;
-  final String notes = <String>[?note, ...confirmations].join(' ');
+  final String notes = <String>[
+    ?note,
+    ?unreadableNote,
+    ...confirmations,
+  ].join(' ');
   return ReviewResult(
     accepted: reviewed,
     rejected: rejected,

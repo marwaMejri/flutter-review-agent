@@ -3784,3 +3784,41 @@ copy `test/widget_test.dart`, the test of the counter app, which does not
 compile there. T3 said "not measured: 1 test file(s) did not load", with no
 remark: what it must do. The script takes that file out of the copy since.
 
+## v1.1.1: the version of Dart of the code (15 December)
+
+**The problem.** The code of the agent reads Dart with analyzer 14.6, in the
+latest version of the language that it knows (3.15). Two cases make it read
+code wrong:
+
+- Code of an older Dart, with a syntax that a newer version takes away. Since
+  Dart 3.13 (primary constructors), a parameter that declares no field cannot
+  be `final`: `num parse(final String inputText)` (intl 0.20.3), right in a
+  package of Dart 3.9, was an error. Measured: 60 of the 12,953 changed files
+  of the corpus, 29 of the 2,603 files of the pub cache, none of the 695 of
+  Flutter. On such a file, P5 and P9 gave nothing (they leave a file with an
+  error), and the other rules read the tree that the analyzer rebuilds around
+  the error.
+- Code of a Dart newer than the analyzer of the agent: the same, the day it
+  comes.
+
+**The fix.** One function reads every Dart file: in the latest version, then,
+on an error, in each older version of Dart 3, and keeps the first that reads
+it with no error. The 89 files above are all read so (in 3.12). A changed file
+that no version reads gets no remark of the rules decided by the code, and the
+note of the review says which file and why: "The code of the agent, which
+reads Dart up to 3.15, could not read `lib/badge.dart` (line 11: Expected to
+find ';'.): the rules that it decides give no remark in this file." The rules
+of the model still read it.
+
+**Measures.**
+
+- 381 unit tests, 6 of them new. A file of Dart 3.12 with a `final` parameter
+  gets its P9 remark, which v1.1 did not give; a file with an error gets no
+  remark of the code, and the note. Both tests fail on v1.1.
+- Every rule decided by the code but T3, before and after, with no model: on
+  the 521 pull requests of the corpus, and on the 209 of the hidden set and
+  sets 2 to 5, the same answers, the same remarks (113 and 15) and the same
+  lines sent to the model. Every changed file there is read by a version.
+- The 82 files of the evaluation cases have no error in the latest version:
+  their review does not change.
+

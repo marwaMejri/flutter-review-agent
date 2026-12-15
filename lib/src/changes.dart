@@ -1,8 +1,8 @@
 import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/analysis/utilities.dart';
 
 import 'dart_model.dart';
 import 'diff.dart';
+import 'syntax.dart';
 
 /// The code of [file] before the pull request, rebuilt from [newSource], its
 /// code after the pull request, and its diff: the added lines are left out,
@@ -54,8 +54,7 @@ String deletedSource(DiffFile file) {
       : source == null
       ? ''
       : oldSource(source, file);
-  CompilationUnit parse(String code) =>
-      parseString(content: code, throwIfDiagnostics: false).unit;
+  CompilationUnit parse(String code) => parseDart(code).unit;
   final Map<String, String> before = codeOf(parse(old));
   final Map<String, String> after = source == null || file.deleted
       ? const <String, String>{}

@@ -1,4 +1,3 @@
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
@@ -60,10 +59,7 @@ CodeDecision repeatedSetStates(
         !source.contains('setState')) {
       continue;
     }
-    final CompilationUnit unit = parseString(
-      content: source,
-      throwIfDiagnostics: false,
-    ).unit;
+    final CompilationUnit unit = parseDart(source).unit;
     int lineOf(int offset) => unit.lineInfo.getLocation(offset).lineNumber;
     for (final ClassDeclaration state
         in unit.declarations.whereType<ClassDeclaration>()) {

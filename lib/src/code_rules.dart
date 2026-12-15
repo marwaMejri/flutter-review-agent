@@ -1,4 +1,3 @@
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 
 import 'added_packages.dart';
@@ -144,7 +143,7 @@ typedef StaticWidget = ({
   List<({int first, int last})> builders,
 })
 staticBuilderWidgets(String source) {
-  final result = parseString(content: source, throwIfDiagnostics: false);
+  final result = parseDart(source);
   final List<StaticWidget> widgets = <StaticWidget>[];
   final List<String> undecided = <String>[];
   final List<({int first, int last})> builders = <({int first, int last})>[];

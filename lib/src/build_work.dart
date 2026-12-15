@@ -1,4 +1,3 @@
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
@@ -13,6 +12,7 @@ import 'expression_types.dart';
 import 'findings.dart';
 import 'packages.dart';
 import 'type_lookup.dart';
+import 'syntax.dart';
 
 /// Work that a `build()` does each time it runs (P1), or that the code
 /// cannot decide. [unit] is `build`, or a method or a function of the file
@@ -313,7 +313,7 @@ List<_Work> _works(
   TypeIndex types, {
   Set<String> same = const <String>{},
 }) {
-  final result = parseString(content: source, throwIfDiagnostics: false);
+  final result = parseDart(source);
   final LineInfo lineInfo = result.lineInfo;
   int lineOf(int offset) => lineInfo.getLocation(offset).lineNumber;
   final ExpressionTypes expressions = ExpressionTypes(

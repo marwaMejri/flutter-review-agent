@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
@@ -9,6 +8,7 @@ import 'changes.dart';
 import 'diff.dart';
 import 'findings.dart';
 import 'packages.dart';
+import 'syntax.dart';
 
 /// A file written by the tests of the project, with [path], its path in the
 /// project: a coverage report in the lcov format that
@@ -799,7 +799,7 @@ typedef _Untested = ({
             !removed.contains(bare(file.newLineText[l] ?? '')))
           l,
     };
-    final parsed = parseString(content: source, throwIfDiagnostics: false);
+    final parsed = parseDart(source);
     final LineInfo info = parsed.lineInfo;
     int lineOf(int offset) => info.getLocation(offset).lineNumber;
     // Whether all the code of [l] is inside [start, end): a line that holds
@@ -819,10 +819,7 @@ typedef _Untested = ({
     // line breaks aside, is not new code: `dart format` that wraps its
     // lines in another way changes the lines, not the code.
     final String before = file.deleted ? '' : oldSource(source, file);
-    final beforeParsed = parseString(
-      content: before,
-      throwIfDiagnostics: false,
-    );
+    final beforeParsed = parseDart(before);
     final List<String> beforeText = before.split('\n');
     String codeOf(_Function f, List<String> lines) =>
         bare(lines.sublist(f.first - 1, f.last).join());

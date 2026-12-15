@@ -1,4 +1,3 @@
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
@@ -11,6 +10,7 @@ import 'disposal.dart';
 import 'findings.dart';
 import 'packages.dart';
 import 'type_lookup.dart';
+import 'syntax.dart';
 
 /// A resource that a `build()` creates (B2), or that the code cannot
 /// decide. [method] is `build` or a method that `build()` calls, [type] the
@@ -202,7 +202,7 @@ List<_Made> _made(
   TypeIndex types, {
   Set<String> same = const <String>{},
 }) {
-  final result = parseString(content: source, throwIfDiagnostics: false);
+  final result = parseDart(source);
   final LineInfo lineInfo = result.lineInfo;
   int lineOf(int offset) => lineInfo.getLocation(offset).lineNumber;
   final Set<String> prefixes = importPrefixes(result.unit);

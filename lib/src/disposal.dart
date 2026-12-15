@@ -1,4 +1,3 @@
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
@@ -8,6 +7,7 @@ import 'diff.dart';
 import 'findings.dart';
 import 'packages.dart';
 import 'type_lookup.dart';
+import 'syntax.dart';
 
 /// An object that a class creates and never releases (MEM1), or that the
 /// code cannot decide.
@@ -162,7 +162,7 @@ typedef _Owned = ({
   String source,
   TypeIndex types,
 ) {
-  final result = parseString(content: source, throwIfDiagnostics: false);
+  final result = parseDart(source);
   final LineInfo lineInfo = result.lineInfo;
   int lineOf(int offset) => lineInfo.getLocation(offset).lineNumber;
   final List<Undisposed> list = <Undisposed>[];

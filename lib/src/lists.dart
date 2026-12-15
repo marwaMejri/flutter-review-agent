@@ -1,5 +1,4 @@
 import 'package:analyzer/dart/analysis/results.dart';
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 
 import 'changes.dart';
@@ -105,10 +104,7 @@ const Map<String, String> _builders = <String, String>{
     if (source == null || !inPackage(file.path).startsWith('lib/')) {
       continue;
     }
-    final ParseStringResult now = parseString(
-      content: source,
-      throwIfDiagnostics: false,
-    );
+    final ParseStringResult now = parseDart(source);
     if (now.errors.isNotEmpty) {
       continue;
     }
@@ -125,10 +121,7 @@ const Map<String, String> _builders = <String, String>{
     // with the same widget and collection, wherever it is (code moved to a
     // State class), or the same widget in the same member (a collection
     // renamed or sorted).
-    final ParseStringResult then = parseString(
-      content: oldSource(source, file),
-      throwIfDiagnostics: false,
-    );
+    final ParseStringResult then = parseDart(oldSource(source, file));
     final List<EagerList> old = then.errors.isNotEmpty
         ? <EagerList>[]
         : _Lists(
@@ -245,10 +238,7 @@ List<CompilationUnit> _importedUnits(
     if (code == null) {
       continue;
     }
-    final ParseStringResult parsed = parseString(
-      content: code,
-      throwIfDiagnostics: false,
-    );
+    final ParseStringResult parsed = parseDart(code);
     if (parsed.errors.isEmpty) {
       units.add(parsed.unit);
     }
