@@ -178,7 +178,9 @@ flutter test --coverage --branch-coverage --file-reporter json:test-results.json
 - **Not measured**, with no remark, when the agent cannot trust the report:
   no report, a report of another version of the code, no test results, a
   run that did not finish, a test file that did not load (a test that does
-  not compile), or a test file of `test/` that did not run. Each of these
+  not compile), or a test file of `test/` that did not run (one marked
+  `@TestOn(...)` or `@Skip(...)` may be absent: it does not run on every
+  machine). Each of these
   would make tested code look like code that no test runs. The log says
   which one.
 - **The same code:** run the tests on the last commit of the pull request
@@ -221,7 +223,7 @@ for each rule.
 
 ## How it was tested
 
-- **373 unit tests** (`dart test`): one for each check, fact and placement
+- **375 unit tests** (`dart test`): one for each check, fact and placement
   of the agent.
 - **54 evaluation cases** (`eval/cases`, `dart run tool/eval.dart`), each
   with its expected remarks written before the run: a case to flag and a
@@ -234,7 +236,7 @@ for each rule.
   code...), 15 cases at the edge of a rule (a mocktail `verify`, a
   `TweenAnimationBuilder`, a pub workspace...), and 3 for T3 with the
   coverage of the tests (#55 to #57).
-- **239 merged pull requests of 46 open-source projects**, written by other
+- **259 merged pull requests of 56 open-source projects**, written by other
   developers, each remark judged by reading the code: 50 of 8 projects for
   v1 ([flutter/samples](https://github.com/flutter/samples),
   [immich](https://github.com/immich-app/immich),
@@ -243,14 +245,16 @@ for each rule.
   [lichess mobile](https://github.com/lichess-org/mobile),
   [thunder](https://github.com/thunder-app/thunder),
   [ente](https://github.com/ente-io/ente),
-  [FluffyChat](https://github.com/krille-chan/fluffychat)), and 4 sets of
-  189 for v1.1, from 38 other projects. Each set is picked by a rule written
+  [FluffyChat](https://github.com/krille-chan/fluffychat)), and 5 sets of
+  209 for v1.1, from 48 other projects. Each set is picked by a rule written
   before the run (the most recent merged pull requests of the projects that
   fit, changing 20 to 400 lines of Dart under `lib/`), is reviewed once, and
   its result is written as it is.
-- **T3 on real tests:** the tests of the pull requests of the last set were
-  run at the commit of their merge (`flutter test --coverage
-  --branch-coverage --file-reporter json:...`), and T3 read their reports.
+- **T3 on real tests:** the tests of the pull requests of set 4 were run
+  at the commit of their merge (`flutter test --coverage --branch-coverage
+  --file-reporter json:...`), and T3 read their reports; and in a monorepo,
+  [flutter/genui](https://github.com/flutter/genui) (a pub workspace), with
+  the report of one package.
 - **Models:** `gemini-3.5-flash-lite` (Gemini); for v1, also
   `openai/gpt-oss-120b` (Groq), on the free plans of their providers.
 - **Every error is in the log**
@@ -270,26 +274,29 @@ of each case:
 | Reviews that failed | 0 |
 | Median time of a review | 0.8 s |
 
-**The 4 sets of real pull requests**, each reviewed once, before the fixes
-that its errors led to:
+**The 5 sets of real pull requests**, each reviewed once, before the fixes
+that its errors led to (set 5: 10 projects never used, after the last
+change of the code, with no coverage report):
 
-| | Set 1 | Set 2 | Set 3 | Set 4 |
-|---|---|---|---|---|
-| Pull requests | 49 | 50 | 50 | 40 |
-| With no wrong remark | 48 | 48 | 50 | 38 |
-| With nothing to object to | 40 | 43 | 47 | 32 |
+| | Set 1 | Set 2 | Set 3 | Set 4 | Set 5 |
+|---|---|---|---|---|---|
+| Pull requests | 49 | 50 | 50 | 40 | 20 |
+| With no wrong remark | 48 | 48 | 50 | 38 | 19 |
+| With nothing to object to | 40 | 43 | 47 | 32 | 18 |
 
-The 5 wrong remarks, each fixed after its set: MEM1, which took a
+The 6 wrong remarks, each fixed after its set: MEM1, which took a
 `cancel()` of another task for a release (set 1); P3 twice, by the model (set 2: P3 is
 now decided by the code); P9 on `listenable: Prefs()`, and T3 by the model
-on a behavior that an added test checks (set 4). With the fix of P9, the
-189 pull requests lose this one P9 remark and no other. T3 no longer goes to
-the model: it reads the coverage of the tests.
+on a behavior that an added test checks (set 4); P3 on a method given as
+the builder of a `LayoutBuilder` (set 5). Each fix, run on all the sets
+with no model, removes its wrong remark and no other, except one P3 counted
+right in set 1, the same case (a method given to a `Builder`). T3 no longer
+goes to the model: it reads the coverage of the tests.
 
-**T3 with the coverage of the tests**, on the 17 pull requests of set 4
-whose tests ran: 26 remarks, each a measured fact, none wrong (4 of little
-value: 3 branches of `? :` that choose a text, 1 line added to a
-`dispose()`). On OneXray #294, where 182 test files did not compile, T3 is
+**T3 with the coverage of the tests**, on the 29 pull requests of sets 4
+and 5 whose tests ran: 50 remarks, each a measured fact, none wrong (a few
+of little value: branches of `? :` that choose a text, a line added to a
+`dispose()`, error paths). On OneXray #294, where 182 test files did not compile, T3 is
 not measured, where the T3 of set 4 made a wrong remark. On GitHub, #55
 (a method that no test calls), #56 (a branch that no test takes) and #57
 (both tested) got the expected review.

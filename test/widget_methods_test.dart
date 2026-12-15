@@ -62,6 +62,27 @@ class Dialogs {
 Widget artwork(String url) => ClipRRect(child: Image.network(url));
 ''',
   ),
+  (
+    'a method given as a builder, and the same tree called by build()',
+    '''
+import 'package:flutter/material.dart';
+class Reader extends StatelessWidget {
+  const Reader({required this.pages, super.key});
+  final List<String> pages;
+  // As in Venera-Next #253: the method is the builder of a LayoutBuilder.
+  Widget build(BuildContext context) => Column(children: <Widget>[
+    LayoutBuilder(builder: _buildList),
+    _buildFooter(context, const BoxConstraints()),
+  ]);
+  Widget _buildList(BuildContext context, BoxConstraints viewport) {
+    return ListView.builder(itemCount: pages.length, itemBuilder: (context, i) => Text(pages[i]));
+  }
+  Widget _buildFooter(BuildContext context, BoxConstraints viewport) { //<
+    return ListView.builder(itemCount: pages.length, itemBuilder: (context, i) => Text(pages[i]));
+  }
+}
+''',
+  ),
 ];
 
 String _newFile(String source, String path) {

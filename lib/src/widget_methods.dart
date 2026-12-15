@@ -52,8 +52,8 @@ const Set<String> _widgetSlots = <String>{
 /// A widget class is a class with a `build(BuildContext ...)` method, as a
 /// `StatelessWidget`, a `State` or a `ConsumerWidget`. Left out: `build()`,
 /// the methods marked `@override`, the functions given to an argument
-/// (`itemBuilder: (context, index) => ...`), the functions out of a class,
-/// and the tests.
+/// (`itemBuilder: (context, index) => ...`) and the methods given as one
+/// (`builder: _buildList`), the functions out of a class, and the tests.
 CodeDecision widgetMethods(List<DiffFile> files, Map<String, String> sources) {
   bool applies = false;
   final List<Finding> findings = <Finding>[];
@@ -87,6 +87,16 @@ CodeDecision widgetMethods(List<DiffFile> files, Map<String, String> sources) {
         }
         applies = true;
         final String name = m.name.lexeme;
+        // A method given as a function, such as `LayoutBuilder(builder:
+        // _buildList)`, is the builder itself, as a function written there:
+        // the framework calls it, not a build().
+        if (!m.isGetter && _givenAsFunction(body, name)) {
+          notes.add(
+            '`$name` (${file.path}, line $line) is given as a function: a '
+            'builder, not a method that a build() calls',
+          );
+          continue;
+        }
         final int calls = _calls(body, name);
         final String? tree = _tree(m.body);
         if (tree == null && calls < 2) {
@@ -160,6 +170,21 @@ int _calls(BlockClassBody body, String name) => <AstNode>[
             (n.parent! as PrefixedIdentifier).identifier == n))
       n,
 ].length;
+
+/// Whether the class gives the method [name] as a function (a tear-off,
+/// such as `builder: _buildList`) instead of calling it.
+bool _givenAsFunction(BlockClassBody body, String name) => allNodes(body).any(
+  (AstNode n) =>
+      n is SimpleIdentifier &&
+      n.name == name &&
+      n.parent is! MethodDeclaration &&
+      !(n.parent is MethodInvocation &&
+          (n.parent! as MethodInvocation).methodName == n) &&
+      !(n.parent is PropertyAccess &&
+          (n.parent! as PropertyAccess).target is! ThisExpression) &&
+      !(n.parent is PrefixedIdentifier &&
+          (n.parent! as PrefixedIdentifier).identifier == n),
+);
 
 /// The tree that [body] returns, as `Padding > Row`, or `null` when each
 /// widget that it returns holds no other widget.

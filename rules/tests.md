@@ -58,7 +58,8 @@ the appearance reads the right widget.
     the results do not end with the `done` event of a finished run, when a
     test file did not load (a test that does not compile), or when a test
     file under its `test/` did not run: the code that these tests run would
-    look like code that no test runs.
+    look like code that no test runs. A test file marked `@TestOn(...)` or
+    `@Skip(...)` may be absent: it does not run on every machine.
   - The tests under `integration_test/` need a device: when they did not
     run, the remark says so. Their report, when the CI makes one, is read
     like the others.

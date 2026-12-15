@@ -281,6 +281,26 @@ void main() {
       expect(d.reason, contains('did not run (`test/b_test.dart`)'));
     });
 
+    test('but not when the missing test file runs on one platform only', () {
+      // novel-sound: `@TestOn('windows')` does not run on macOS or Linux.
+      final Map<String, String> withTests = <String, String>{
+        ...sources,
+        'test/a_test.dart': 'void main() {}',
+        'test/windows_test.dart':
+            "@TestOn('windows')\nlibrary;\n\n"
+            "import 'package:test/test.dart';\nvoid main() {}",
+      };
+      final Decision d = t3(
+        withTests,
+        diff,
+        hits,
+        testFiles: <String>['test/a_test.dart', 'test/windows_test.dart'],
+        ran: <String>['test/a_test.dart'],
+      );
+      expect(d.reason, startsWith('Checked by the code of the agent'));
+      expect(d.findings, hasLength(1));
+    });
+
     test('when the run did not finish', () {
       final Decision d = t3(sources, diff, hits, finished: false);
       expect(d.findings, isEmpty);

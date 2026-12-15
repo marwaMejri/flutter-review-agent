@@ -182,6 +182,24 @@ String _list(Iterable<String> paths) {
   return all.length > 3 ? '$shown and ${all.length - 3} more' : shown;
 }
 
+/// Whether the test file [source] declares, before its code, the platforms
+/// it runs on (`@TestOn('windows')`) or that it is skipped (`@Skip()`).
+bool _runsOnlySomewhere(String? source) {
+  if (source == null) {
+    return false;
+  }
+  final int code =
+      RegExp(
+        r'^\s*(import|export|part|void|Future)\b',
+        multiLine: true,
+      ).firstMatch(source)?.start ??
+      source.length;
+  return RegExp(
+    r'^\s*@(TestOn|Skip)\(',
+    multiLine: true,
+  ).hasMatch(source.substring(0, code));
+}
+
 /// Reads the coverage [reports] and the test [results] of the project.
 /// [read] gives the code of a file of the project, as the pull request
 /// leaves it; [testFiles] are the test files of the project
@@ -196,7 +214,8 @@ String _list(Iterable<String> paths) {
 /// A package is measured only when its results say that every test file
 /// under its `test/` ran and loaded, and that the run finished: a test that
 /// does not load, or does not run, would make the code that it runs look
-/// like code that no test runs.
+/// like code that no test runs. A test file marked `@TestOn(...)` or
+/// `@Skip(...)` can be absent: it does not run on every machine.
 Coverage readCoverage(
   List<CoverageReport> reports,
   String? Function(String path) read, {
@@ -353,9 +372,12 @@ Coverage readCoverage(
       for (final String f in testFiles)
         if (packageRoot(f) == package && inPackage(f).startsWith('test/')) f,
     ];
+    // A test file that says which platforms it runs on (`@TestOn('windows')`)
+    // or that it is skipped (`@Skip(...)`) does not run everywhere: its
+    // absence does not cut the report.
     final List<String> missing = <String>[
       for (final String f in unit)
-        if (!run.ran.contains(f)) f,
+        if (!run.ran.contains(f) && !_runsOnlySomewhere(read(f))) f,
     ];
     if (missing.isNotEmpty) {
       notMeasured[package] =

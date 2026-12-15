@@ -3666,3 +3666,95 @@ with the model after the prompt lost the facts of the old T3 (1 run of the
 **The evaluation of the released code** (15 December, 3 runs of the 54
 cases, `gemini-3.5-flash-lite`): 87 found out of 87, no false remark, no
 other remark, no review that failed; median 0.8 s.
+
+## Set 5, reviewed once: agent `hidden-fixes` after step 15, gemini-3.5-flash-lite
+
+The 20 pull requests of set 5 (`eval/results/set5/RULE.md`: 10 projects of
+1,500 to 2,999 stars, never used, 2 pull requests each), chosen after the
+last change of step 15, reviewed once on 15 December. 20 reviews, none
+failed; the code of the agent finishes on each one (6.8 s at most, with no
+model). No coverage report: T3 is not measured there. 17 pull requests got
+no remark; the 4 remarks are on the 3 others, all P3.
+
+| Verdict | Remarks |
+|---|---|
+| Right (2) | LoveIwara #141 P3 `_buildMediaCardCard` (`Card > Column`), P3 `_row` (`Row > AvatarWidget`, called twice) |
+| Debatable (1) | novel-sound #742 P3 `_autoRotateRow`: one widget with nothing inside, called from 2 places, as the rule says; the gain of a class is small |
+| Wrong (1) | Venera-Next #253 P3 `_buildFlowList`: the method is the builder of a `LayoutBuilder` (`LayoutBuilder(builder: _buildFlowList)`), which needs the constraints; the rule leaves out a function given to a builder, and the code did not see a method given as one |
+
+By pull request: 17 with no remark, 1 with right remarks only (LoveIwara
+#141), 1 with a debatable remark, 1 with a wrong one. 19 out of 20 with no
+wrong remark; 18 out of 20 with nothing to object to. Of the remarks: 2 right out of 4, 1 debatable, 1 wrong.
+
+## v1.1, step 16: P3 and a method given as a builder
+
+A method that the class gives as a function (`LayoutBuilder(builder:
+_buildFlowList)`, `Builder(builder: _buildTitleBar)`) is the builder
+itself, as a function written there: it is no longer flagged. 1 test with
+its counter-case (the same method called by `build()` is flagged). With no
+model, on the 189 pull requests of the sets, set 5 and the 50 of v1: the
+remark of Venera-Next #253 goes, and so does pixez #1437 `_buildTitleBar`
+(`Builder(builder: _buildTitleBar)`), which the hidden set counted as right:
+by the rule, a function given to a builder is not flagged, and a method
+given there is the same. No other remark changes. 374 unit tests.
+
+**T3 in a monorepo, end to end** (`eval/results/monorepo/`). Butterfly
+(LinwoodDev/Butterfly, packages `app/` and `api/`) could not be measured on
+the Mac: it asks for Flutter 3.47.9 exactly, and with that Flutter its
+tests build a native package with Rust. In both runs, the review said
+"Not measured: the report `app/coverage/lcov.info` is missing", with no
+remark. flutter/genui, a pub workspace, at the merge of its 2 most recent
+pull requests that change `packages/genui/lib`, with the tests of
+`packages/genui` only (456 tests, all passed), and the command line of the
+agent (`--coverage packages/genui/coverage/lcov.info --test-results
+packages/genui/test-results.json`):
+
+| Pull request | T3 |
+|---|---|
+| #1088 (also `json_schema_builder` and an example) | 20 of the 20 added lines of `packages/genui` ran; the files of the 2 other packages: not measured, no report for their package |
+| #1079 (`openUrl` restricted to http and https, with its tests) | 9 of the 9 added lines ran (checked in the report: lines 338 to 354 of `basic_functions.dart`) |
+
+No remark: each added line of `packages/genui` ran in its tests. The
+evaluation of the P3 cases after step 16 (1 run): 2 found out of 2, no
+false remark.
+
+## Set 5, three more measures (15 December)
+
+**The same pull requests a second time** (`eval/results/set5/run2.sh`, same
+model): 20 out of 20 get the same remarks. The one difference, Venera-Next
+#253, is the fix of step 16, made between the two runs. The model judged 13
+rules on 9 pull requests (B4, B5, T4, and B2 for a type that the code could
+not read) and answered "no remark" both times, each time. One answer of the
+model contradicts itself while its decision is right: GymMane #516, T4,
+"Step 2: no, the widgets were found by type" (the test reads the color of
+the background of a card, not a style of text: no remark is right).
+
+**Another model** on the cases of the 7 rules that the model judges (MEM2,
+B4, B5, T4, M1, M2, M4), `openai/gpt-oss-120b` on Groq, 1 run: 8 found out
+of 8, none invented, no review that failed; up to 25 s for a review, the
+queue of the free plan.
+
+**T3 with the tests of the projects** (`eval/results/set5/coverage/`,
+Flutter of the version that each pubspec asks for). 12 of the 20 pull
+requests could be measured; 8 could not: Venera-Next (2, left out, its
+613 test files and a Flutter of its own were too long for the day), and
+`pub get` failed for NipaPlay-Reload, cake_wallet and fluxdo (2 each).
+
+- novel-sound has a test file marked `@TestOn('windows')`, which does not
+  run on macOS: T3 said "not measured: 1 test file of the package did not
+  run". A test file marked `@TestOn(...)` or `@Skip(...)` may now be
+  absent. 1 test. novel-sound #716 and #742 are measured since.
+- 24 remarks on 9 pull requests, 2 with none (GymMane #516, mhabit #726)
+  and mhabit #720 with no code under lib/. Each remark is a fact of the
+  report: functions that no test calls (`LiveWorkout._takePending`,
+  `localizedGifLabel`, `initializeBH1750Sensor`...), files that no test
+  loads (badgemagic, pslab), branches that never ran
+  (`if (shellNav != null && shellNav.canPop())`, `if (!applied)`). Of
+  little value: `updateShouldNotify` of an `InheritedWidget`, and the 2
+  `catch` blocks of novel-sound #742 (a message of error, a value put
+  back): error paths that a test reaches only with a fake platform. None is
+  wrong.
+- The remarks of pslab and novel-sound say that the tests of
+  `integration_test/` did not run, which is true.
+
+375 unit tests.

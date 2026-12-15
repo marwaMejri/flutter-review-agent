@@ -258,12 +258,14 @@
   - it is `build()` itself, or a method that overrides a framework method
     (marked `@override`);
   - it is a function written directly as the argument of a builder, such as
-    `itemBuilder: (context, index) => ...`. A method called from inside that
+    `itemBuilder: (context, index) => ...`, or a method given as one, such as
+    `LayoutBuilder(builder: _buildList)`. A method called from inside that
     function is not a callback: apply the rule to it.
 - **Decide:**
   1. Is it a method that returns a `Widget`? Answer no for `build()`, for a
      method marked `@override`, and for a function written directly as the
-     argument of a builder (`itemBuilder: (context, index) => ...`). A method
+     argument of a builder (`itemBuilder: (context, index) => ...`) or a method
+     given as one (`builder: _buildList`). A method
      called from inside that function answers yes. If yes, go to step 2. If no,
      do not flag.
   2. Does the returned widget have a `child:` or `children:` argument, or is the
@@ -277,7 +279,8 @@
   - The method: added by the pull request (its name is on an added line),
     with a declared return type that ends with `Widget` (`Widget`,
     `Widget?`, `PreferredSizeWidget`), not `build()`, not marked
-    `@override`.
+    `@override`, and not given as a function anywhere in its class
+    (`builder: _buildList`).
   - A tree: one widget that it returns (each branch of a `? :`, a `switch`
     or a `??`) holds another widget in an argument that holds widgets
     (`child`, `children`, `slivers`, `body`, `title`, `leading`, `icon`,
