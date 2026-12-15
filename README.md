@@ -4,10 +4,10 @@ A GitHub Action that reviews the pull requests of a Flutter project with a
 language model. Each remark is written on the line it is about, cites a rule
 and its source, and never blocks the pull request.
 
-It is built so that a small model gives the same remarks as a large one:
-the agent computes the facts a model could get wrong, and checks every remark
-before it is written. Both were measured on the same 45 pull requests (see
-[How it was tested](#how-it-was-tested)).
+It is built so that a small, cheap model is enough: the code of the agent
+decides 10 of the rules, computes the facts that a model could get wrong, and
+checks every remark before it is written (see
+[Measured results](#measured-results)).
 
 Example: the reviews on the pull requests of
 [flutter-review-example](https://github.com/marwaMejri/flutter-review-example/pulls).
@@ -132,6 +132,10 @@ and the other rules work the same.
 | `coverage` | no | Coverage reports of the tests (`coverage/lcov.info`), separated by spaces: one for each package of a monorepo. Empty: T3 is not measured. |
 | `test-results` | no | Results of the same run of the tests (`test-results.json`), separated by spaces. Empty: T3 is not measured. |
 | `github-token` | no | Token that writes the review. Default: the token of the workflow. |
+
+**What is sent to the provider:** the diff, the whole new version of each
+changed file, the rules that apply and the conventions. The title and the
+description of the pull request are never sent.
 
 Any provider with an OpenAI-compatible API works with `base-url`, a local
 model included. When the chosen model is busy or out of quota, the agent
