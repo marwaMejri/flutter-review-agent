@@ -3758,3 +3758,29 @@ requests could be measured; 8 could not: Venera-Next (2, left out, its
   `integration_test/` did not run, which is true.
 
 375 unit tests.
+
+## T3 and the integration tests (15 December)
+
+`eval/results/integration/run.sh`, on the Mac (Flutter 3.50.1, Xcode). A
+copy of the example project gets the macOS platform and `integration_test`,
+then a pull request adds 2 functions to `lib/core/utils/date_format.dart`:
+`formatShortDate`, that only a test of `integration_test/` calls, and
+`formatMonth`, that no test calls. The unit tests (20, all passed) and the
+integration test (1, passed, in a macOS app) run with `--coverage
+--branch-coverage` and `--file-reporter json:`. The report of the
+integration test gives the lines of `formatShortDate` as run, those of
+`formatMonth` as not.
+
+- A, the report and results of the unit tests only: 2 remarks,
+  `formatShortDate` and `formatMonth`, each with "The tests of
+  `integration_test/` did not run and are not in the report". Right: no
+  report of the integration tests was given.
+- B, both reports and both results: 1 remark, `formatMonth` ("coverage
+  report `coverage/lcov.info`, `coverage/integration.info`: 0 of its 1 line
+  that can run"), and no word on the integration tests. Right.
+
+The first run (`run1/`) was not measured: `flutter create` had added to the
+copy `test/widget_test.dart`, the test of the counter app, which does not
+compile there. T3 said "not measured: 1 test file(s) did not load", with no
+remark: what it must do. The script takes that file out of the copy since.
+

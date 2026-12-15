@@ -51,8 +51,8 @@ linked), is in [`rules/`](rules/).
 1. **Only the rules that apply are sent.** Each rule has triggers, such as
    `late ` for B4. A rule with no trigger in the added lines is not sent:
    the request is shorter, and there are fewer chances for a false remark.
-   A rule that the code of the agent can decide is never sent: P5, P9 and
-   P2 are decided with the Dart analyzer, the same way on every run, and T3
+   A rule that the code of the agent can decide is never sent: P5, P9, P2
+   and P3 are decided with the Dart analyzer, the same way on every run, and T3
    with the coverage report of the tests (see [T3 and the coverage of the
    tests](#t3-and-the-coverage-of-the-tests)). MEM1, B2, MEM3 and
    P1 too: the agent reads the code of the type of each object (in
@@ -76,9 +76,8 @@ linked), is in [`rules/`](rules/).
    - the rule allows a remark on that line: B5 only on a return type that
      ends with `>?`, P1 and B2 only in `build()` or in a method that a
      `build()` of the project calls, never in a callback such as
-     `onPressed: () {...}`, P3 only on a method that returns a `Widget`,
-     MEM1 never on an object that the file disposes, a convention about a
-     package only on an import;
+     `onPressed: () {...}`, MEM1 never on an object that the file disposes,
+     a convention about a package only on an import;
    - one remark per rule and line, one per field for MEM2.
 5. **A remark about a project convention is confirmed by a second
    answer,** asked with the conventions alone. The remark is kept only if
@@ -140,9 +139,10 @@ tries the other models of the preset; the review says which model answered.
 
 A busy or exhausted provider gives no review: the job writes why on the pull
 request, and does not fail. A review uses one request, a few more for a
-large pull request; on the free Groq plan, that is about 20 reviews a day. A pull request from a fork gets no review either:
-GitHub does not pass secrets to workflows triggered from a fork
-([GitHub docs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)).
+large pull request; on the free Groq plan, that is about 20 reviews a day. A
+pull request from a fork gets no review either: GitHub does not pass secrets
+to workflows triggered from a fork ([GitHub
+docs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)).
 
 On a Linux x64 runner, the Action downloads the agent already built from
 its own sources: no Dart is installed and nothing is compiled. The builds
@@ -180,9 +180,8 @@ flutter test --coverage --branch-coverage --file-reporter json:test-results.json
   run that did not finish, a test file that did not load (a test that does
   not compile), or a test file of `test/` that did not run (one marked
   `@TestOn(...)` or `@Skip(...)` may be absent: it does not run on every
-  machine). Each of these
-  would make tested code look like code that no test runs. The log says
-  which one.
+  machine). Each of these would make tested code look like code that no
+  test runs. The log says which one.
 - **The same code:** run the tests on the last commit of the pull request
   (`ref: ${{ github.event.pull_request.head.sha }}`), as the review does.
   On `pull_request`, `actions/checkout` takes by default a merge of the
@@ -191,8 +190,12 @@ flutter test --coverage --branch-coverage --file-reporter json:test-results.json
   `test-results.json` to the review with `actions/upload-artifact` and
   `actions/download-artifact`.
 - **Integration tests** (`integration_test/`) need a device. When they did
-  not run, the remark says so; when the CI runs them with `--coverage`,
-  give their report too.
+  not run, the remark says so. When the CI runs them, give their report and
+  results too: `flutter test integration_test -d <device> --coverage
+  --branch-coverage --coverage-path coverage/integration.info
+  --file-reporter json:integration-results.json`, then
+  `coverage: coverage/lcov.info coverage/integration.info` and
+  `test-results: test-results.json integration-results.json`.
 - **Monorepo:** one report and one results file for each package
   (`packages/app/coverage/lcov.info`, `packages/app/test-results.json`). A
   package with none is not measured.
@@ -250,11 +253,12 @@ for each rule.
   before the run (the most recent merged pull requests of the projects that
   fit, changing 20 to 400 lines of Dart under `lib/`), is reviewed once, and
   its result is written as it is.
-- **T3 on real tests:** the tests of the pull requests of set 4 were run
+- **T3 on real tests:** the tests of the pull requests of sets 4 and 5 were run
   at the commit of their merge (`flutter test --coverage --branch-coverage
   --file-reporter json:...`), and T3 read their reports; and in a monorepo,
   [flutter/genui](https://github.com/flutter/genui) (a pub workspace), with
-  the report of one package.
+  the report of one package; and with the integration tests of the example
+  project, run in a macOS app.
 - **Models:** `gemini-3.5-flash-lite` (Gemini); for v1, also
   `openai/gpt-oss-120b` (Groq), on the free plans of their providers.
 - **Every error is in the log**
@@ -284,28 +288,33 @@ change of the code, with no coverage report):
 | With no wrong remark | 48 | 48 | 50 | 38 | 19 |
 | With nothing to object to | 40 | 43 | 47 | 32 | 18 |
 
-The 6 wrong remarks, each fixed after its set: MEM1, which took a
-`cancel()` of another task for a release (set 1); P3 twice, by the model (set 2: P3 is
+The 6 wrong remarks, each fixed after its set: MEM1, which took a `cancel()`
+of another task for a release (set 1); P3 twice, by the model (set 2: P3 is
 now decided by the code); P9 on `listenable: Prefs()`, and T3 by the model
-on a behavior that an added test checks (set 4); P3 on a method given as
-the builder of a `LayoutBuilder` (set 5). Each fix, run on all the sets
-with no model, removes its wrong remark and no other, except one P3 counted
-right in set 1, the same case (a method given to a `Builder`). T3 no longer
-goes to the model: it reads the coverage of the tests.
+on a behavior that an added test checks (set 4); P3 on a method given as the
+builder of a `LayoutBuilder` (set 5). Each fix, run on all the sets with no
+model, removes its wrong remark and no other, except one P3 counted right in
+set 1, the same case (a method given to a `Builder`). T3 no longer goes to
+the model: it reads the coverage of the tests.
 
-**T3 with the coverage of the tests**, on the 29 pull requests of sets 4
-and 5 whose tests ran: 50 remarks, each a measured fact, none wrong (a few
-of little value: branches of `? :` that choose a text, a line added to a
-`dispose()`, error paths). On OneXray #294, where 182 test files did not compile, T3 is
-not measured, where the T3 of set 4 made a wrong remark. On GitHub, #55
-(a method that no test calls), #56 (a branch that no test takes) and #57
-(both tested) got the expected review.
+**T3 with the coverage of the tests**, on the 29 pull requests of sets 4 and
+5 whose tests ran: 50 remarks, each a measured fact, none wrong (a few of
+little value: branches of `? :` that choose a text, a line added to a
+`dispose()`, error paths). On OneXray #294, where 182 test files did not
+compile, T3 is not measured, where the T3 of set 4 made a wrong remark. On
+GitHub, #55 (a method that no test calls), #56 (a branch that no test takes)
+and #57 (both tested) got the expected review. With the integration tests (a
+pull request that adds a function that only a test of `integration_test/`
+calls, and one that no test calls): with the unit tests alone, T3 flags both
+and says that the integration tests did not run; with both reports, T3 flags
+only the function that no test calls.
 
 The rules decided by the code (P1, P2, P3, P5, P9, B2, MEM1, MEM3, T3, and
-M3 for the added packages) give the same result on every run. The rules
+M3 for the added packages) give the same result on every run, except where
+they ask the model: an object whose type the code cannot read. The rules
 judged by the model (MEM2, B4, B5, T4, M1, M2, M4, the conventions) can
-change from one run to the next; each one is a list of yes/no steps, and
-the agent checks the line of each remark.
+change from one run to the next; each one is a list of yes/no steps, and the
+agent checks the line of each remark.
 
 **Agent `v1`, the 45 test pull requests:** `gemini-3.5-flash-lite`, 44 out
 of 44 with no false remark (43 as expected on the first run);
