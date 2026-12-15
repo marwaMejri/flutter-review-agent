@@ -62,9 +62,10 @@ linked), is in [`rules/`](rules/).
    filters or searches a collection of data. Only what the code cannot
    decide, such as an object whose type it cannot read, goes to the model.
    Each file is read in the newest version of Dart that reads it with no
-   error, as the analyzer reads it in the version of its package. A file that
-   no version known to the agent reads, such as a syntax newer than it, gets
-   no remark of these rules, and the review says so.
+   error, so code of an older package, where `final` before a parameter was
+   still allowed, is read in its own version. A file that no version known
+   to the agent reads, such as a syntax newer than it, gets no remark of
+   these rules, and the review says so.
 2. **Each rule is a list of yes/no steps**, answered in order. The model gives
    the answer of each step, and the log shows it: a wrong remark shows which
    step to make clearer.
