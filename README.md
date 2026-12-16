@@ -147,8 +147,10 @@ the same line, for the same rule, is not written again: the review counts it
 and says that it still applies.
 
 Any provider with an OpenAI-compatible API works with `base-url`, a local
-model included. When the chosen model is busy or out of quota, the agent
-tries the other models of the preset; the review says which model answered.
+model included. When a model of the list is busy, out of quota or no longer
+exists, the agent tries the next one, then, for a provider with a preset, the
+newest model of the provider that fits the preset (for Gemini, a stable
+`gemini-…-flash`). The review says which model answered.
 
 A busy or exhausted provider gives no review: the job writes why on the pull
 request, and does not fail. A review uses one request, a few more for a
@@ -272,8 +274,9 @@ for each rule.
   [flutter/genui](https://github.com/flutter/genui) (a pub workspace), with
   the report of one package; and with the integration tests of the example
   project, run in a macOS app.
-- **Models:** `gemini-3.5-flash-lite` (Gemini); for v1, also
-  `openai/gpt-oss-120b` (Groq), on the free plans of their providers.
+- **Models:** `gemini-3.5-flash-lite` (Gemini); `openai/gpt-oss-120b`
+  (Groq) for v1, and for v1.1 on the cases of the rules that the model
+  judges (8 found out of 8), on the free plans of their providers.
 - **Every error is in the log**
   [`eval/real_pull_requests.md`](eval/real_pull_requests.md): the remark, its
   cause, and the fix with the run after it.
