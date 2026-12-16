@@ -3822,3 +3822,31 @@ of the model still read it.
 - The 82 files of the evaluation cases have no error in the latest version:
   their review does not change.
 
+## v1.1.2: a remark already on the pull request (16 December)
+
+**The problem.** Each push to a pull request, and each new run of the job,
+reviews the whole pull request again, and the agent wrote every remark again,
+on lines that had not changed. Seen on GitHub: #55, the same T3 remark twice
+on the same commit (the job run again); #58, the same T3 remark on
+`formatMonth` once per push.
+
+**The fix.** Before it writes the review, the agent reads the comments of
+the pull request. A comment of the agent (it starts with `**[RULE]`) that is
+still on the diff, not a reply, on the new version of the file, gives a rule
+and a line; a remark of the same rule on the same line is not written again,
+and the review says how many still apply. A comment that GitHub marks as
+outdated, because its line changed, does not count: the remark is written
+again on the new code. When GitHub does not give the comments, every remark
+is written, as before. The remarks themselves do not change: the review of
+the code is the same, only what is sent to GitHub.
+
+**Measures.** 385 unit tests, 4 of them new. On GitHub, pull request #59 of
+the example project, agent `hidden-fixes` at `c59ba6c`, 4 runs:
+
+| Run | Change | Review |
+|---|---|---|
+| 1 | `formatMonth`, with no test | "1 remark": T3 on `formatMonth` |
+| 2 | `formatYear`, with no test | "1 remark, on the lines below. 1 remark already written on this pull request still applies, and is not written again.": T3 on `formatYear` only |
+| 3 | the job run again, same commit | "No new remark: 2 remarks already written on this pull request still apply.", no comment |
+| 4 | the code of `formatMonth` changed | the comment of run 1 outdated; T3 on `formatMonth` written again on the new code; `formatYear`, moved from line 24 to 25 by the change, not written again |
+
