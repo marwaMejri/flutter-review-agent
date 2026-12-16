@@ -142,6 +142,10 @@ and the other rules work the same.
 changed file, the rules that apply and the conventions. The title and the
 description of the pull request are never sent.
 
+Each push to the pull request is reviewed again. A remark already written on
+the same line, for the same rule, is not written again: the review counts it
+and says that it still applies.
+
 Any provider with an OpenAI-compatible API works with `base-url`, a local
 model included. When the chosen model is busy or out of quota, the agent
 tries the other models of the preset; the review says which model answered.
@@ -235,7 +239,7 @@ for each rule.
 
 ## How it was tested
 
-- **381 unit tests** (`dart test`): one for each check, fact and placement
+- **385 unit tests** (`dart test`): one for each check, fact and placement
   of the agent.
 - **54 evaluation cases** (`eval/cases`, `dart run tool/eval.dart`), each
   with its expected remarks written before the run: a case to flag and a

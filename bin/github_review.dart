@@ -63,9 +63,17 @@ Future<void> main(List<String> arguments) async {
     } else if (result['error'] case final String error) {
       await reviewer.postComment(number, unavailableText(error));
     } else {
+      // The remarks already written on the pull request are not written
+      // again. Without them, the review writes every remark.
+      Set<String> written = const <String>{};
+      try {
+        written = await reviewer.writtenRemarks(number);
+      } on Exception catch (error) {
+        stderr.writeln('$error: every remark is written.');
+      }
       await reviewer.postReview(
         number,
-        reviewRequest(result, commitId: commit),
+        reviewRequest(result, commitId: commit, written: written),
       );
     }
   } on GitHubException catch (error) {

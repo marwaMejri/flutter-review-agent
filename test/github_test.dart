@@ -199,6 +199,130 @@ void main() {
     expect(bodies.last['body'], contains('Sort once, outside build().'));
   });
 
+  group('a remark already written on the pull request', () {
+    final Map<String, Object?> two = <String, Object?>{
+      ...result,
+      'findings': <Map<String, Object>>[
+        ...(result['findings']! as List<Map<String, Object>>),
+        <String, Object>{
+          'rule': 'T3',
+          'file': 'lib/a.dart',
+          'line': 20,
+          'message': '`f`, added by this pull request, never ran in the tests.',
+          'title': 'New code that no test runs',
+          'level': 'suggestion',
+        },
+      ],
+    };
+
+    test('is not written again on the same line', () {
+      final Map<String, Object> request = reviewRequest(
+        two,
+        commitId: 'abc',
+        written: <String>{remarkKey('lib/a.dart', 12, 'P1')},
+      );
+
+      final List<Map<String, Object>> comments =
+          (request['comments']! as List<Object?>).cast<Map<String, Object>>();
+      expect(comments.single['line'], 20);
+      expect(
+        request['body'],
+        contains(
+          '1 remark, on the lines below. 1 remark already written on this '
+          'pull request still applies, and is not written again.',
+        ),
+      );
+    });
+
+    test('of another rule, or on another line, is written', () {
+      final Map<String, Object> request = reviewRequest(
+        two,
+        commitId: 'abc',
+        written: <String>{
+          remarkKey('lib/a.dart', 12, 'T3'),
+          remarkKey('lib/a.dart', 13, 'P1'),
+          remarkKey('lib/b.dart', 12, 'P1'),
+        },
+      );
+
+      expect(request['comments'], hasLength(2));
+      expect(request['body'], contains('2 remarks, on the lines below.'));
+    });
+
+    test('says that nothing is new when every remark is written', () {
+      final Map<String, Object> request = reviewRequest(
+        two,
+        commitId: 'abc',
+        written: <String>{
+          remarkKey('lib/a.dart', 12, 'P1'),
+          remarkKey('lib/a.dart', 20, 'T3'),
+        },
+      );
+
+      expect(request['comments'], isEmpty);
+      expect(
+        request['body'],
+        contains(
+          'No new remark: 2 remarks already written on this pull request '
+          'still apply.',
+        ),
+      );
+    });
+  });
+
+  test('reads the remarks of the agent still on the diff', () async {
+    final List<Uri> asked = <Uri>[];
+    Map<String, Object?> comment(
+      String body, {
+      int? line = 12,
+      String side = 'RIGHT',
+      int? replyTo,
+    }) => <String, Object?>{
+      'path': 'lib/a.dart',
+      'line': line,
+      'side': side,
+      'in_reply_to_id': replyTo,
+      'body': body,
+    };
+    final GitHubReviewer reviewer = GitHubReviewer(
+      repository: 'owner/app',
+      token: 'token',
+      httpClient: MockClient((http.Request request) async {
+        asked.add(request.url);
+        final int page = int.parse(request.url.queryParameters['page']!);
+        return http.Response(
+          jsonEncode(<Map<String, Object?>>[
+            if (page == 1) ...<Map<String, Object?>>[
+              comment('**[P1] Expensive work in `build()`** (issue)\n\nSort.'),
+              // Outdated: its line changed.
+              comment('**[B2] A resource created in `build()`**', line: null),
+              // A reply, a comment of a person, a line of the old version.
+              comment('**[MEM1] quoted**', replyTo: 1),
+              comment('Why is this a problem?'),
+              comment('**[P9] t**', side: 'LEFT'),
+              for (int i = 0; i < 95; i++) comment('Thanks!'),
+            ] else
+              comment('**[T3] New code that no test runs**', line: 20),
+          ]),
+          200,
+        );
+      }),
+    );
+
+    final Set<String> written = await reviewer.writtenRemarks(7);
+
+    expect(written, <String>{
+      remarkKey('lib/a.dart', 12, 'P1'),
+      remarkKey('lib/a.dart', 20, 'T3'),
+    });
+    expect(asked, hasLength(2));
+    expect(
+      asked.first.toString(),
+      'https://api.github.com/repos/owner/app/pulls/7/comments'
+      '?per_page=100&page=1',
+    );
+  });
+
   test('posts a comment on the pull request', () async {
     late http.Request sent;
     final GitHubReviewer reviewer = GitHubReviewer(

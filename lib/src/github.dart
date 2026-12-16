@@ -12,26 +12,53 @@ class GitHubException implements Exception {
   String toString() => 'GitHubException: $message';
 }
 
+/// The key of a remark of [rule] on [line] of the file at [path], to find
+/// it among the remarks already written on a pull request (see
+/// [GitHubReviewer.writtenRemarks]).
+String remarkKey(String path, int line, String rule) => '$path:$line:$rule';
+
+/// The rule of a comment written by [remarkText]: `T3` for
+/// `**[T3] New code that no test runs** (suggestion)`.
+final RegExp _remarkRule = RegExp(r'^\*\*\[([^\]\s]+)\] ');
+
 /// The text of the review for the result of the agent, as written by
 /// `flutter_review --json`.
 ///
 /// Every remark becomes a comment on its line, with its rule, its level and
-/// its source, so the author can check it.
+/// its source, so the author can check it. A remark whose [remarkKey] is in
+/// [written], already written on the pull request on the same line, is not
+/// written again: each push to the pull request is reviewed again, and the
+/// same remarks would pile up on the lines that did not change.
 Map<String, Object> reviewRequest(
   Map<String, Object?> result, {
   required String commitId,
+  Set<String> written = const <String>{},
 }) {
   final List<Map<String, Object?>> findings = <Map<String, Object?>>[
     for (final Object? item
         in result['findings'] as List<Object?>? ?? <Object?>[])
       item! as Map<String, Object?>,
   ];
+  final List<Map<String, Object?>> fresh = <Map<String, Object?>>[
+    for (final Map<String, Object?> finding in findings)
+      if (!written.contains(
+        remarkKey(
+          finding['file']! as String,
+          finding['line']! as int,
+          finding['rule']! as String,
+        ),
+      ))
+        finding,
+  ];
   return <String, Object>{
     'commit_id': commitId,
     'event': 'COMMENT',
-    'body': reviewSummary(result),
+    'body': reviewSummary(
+      result,
+      alreadyWritten: findings.length - fresh.length,
+    ),
     'comments': <Map<String, Object>>[
-      for (final Map<String, Object?> finding in findings)
+      for (final Map<String, Object?> finding in fresh)
         <String, Object>{
           'path': finding['file']! as String,
           'line': finding['line']! as int,
@@ -68,7 +95,9 @@ String _byCode(List<Object?> rules, List<Object?> codeRules) {
 }
 
 /// The first lines of the review: the model and what was checked.
-String reviewSummary(Map<String, Object?> result) {
+/// [alreadyWritten] of the remarks of [result] are already on the pull
+/// request, and are not written again.
+String reviewSummary(Map<String, Object?> result, {int alreadyWritten = 0}) {
   final List<Object?> findings =
       result['findings'] as List<Object?>? ?? <Object?>[];
   final List<Object?> rules = result['rules'] as List<Object?>? ?? <Object?>[];
@@ -95,12 +124,7 @@ String reviewSummary(Map<String, Object?> result) {
       'Rules checked: ${<Object?>{...rules, ...codeRules}.join(', ')}'
       '${rules.isEmpty ? '' : _byCode(rules, codeRules)}.',
     )
-    ..write(
-      findings.isEmpty
-          ? 'No remark.'
-          : '${findings.length} remark${findings.length == 1 ? '' : 's'}, '
-                'on the lines below.',
-    );
+    ..write(_remarks(findings.length - alreadyWritten, alreadyWritten));
   if (result['note'] case final String note) {
     text
       ..writeln()
@@ -123,6 +147,20 @@ String reviewSummary(Map<String, Object?> result) {
       'its source.',
     );
   return text.toString();
+}
+
+/// How many remarks the review writes, and how many it does not write again.
+String _remarks(int fresh, int already) {
+  String count(int n) => '$n remark${n == 1 ? '' : 's'}';
+  final String still =
+      '${count(already)} already written on this pull request still '
+      '${already == 1 ? 'applies' : 'apply'}';
+  if (fresh == 0) {
+    return already == 0 ? 'No remark.' : 'No new remark: $still.';
+  }
+  return '${count(fresh)}, on the lines below.'
+      '${already == 0 ? '' : ' $still, and ${already == 1 ? 'is' : 'are'} '
+                'not written again.'}';
 }
 
 /// One remark, as a comment on its line.
@@ -201,6 +239,49 @@ class GitHubReviewer {
       );
     }
     _check(response, 'post the review');
+  }
+
+  /// The remarks of the agent already written on pull request [number] and
+  /// still on its diff, as [remarkKey]s.
+  ///
+  /// A comment that GitHub marks as outdated, because its line changed, has
+  /// no line and does not count: the remark is written again on the new
+  /// code. Replies and comments of people do not count either.
+  Future<Set<String>> writtenRemarks(int number) async {
+    final Set<String> keys = <String>{};
+    // 100 comments a page, the most that GitHub gives; 30 pages at most.
+    for (int page = 1; page <= 30; page++) {
+      final http.Response response = await _http.get(
+        Uri.parse(
+          '$apiUrl/repos/$repository/pulls/$number/comments'
+          '?per_page=100&page=$page',
+        ),
+        headers: _headers,
+      );
+      _check(response, 'read the comments of the pull request');
+      final Object? comments = jsonDecode(response.body);
+      if (comments is! List<Object?>) {
+        break;
+      }
+      for (final Object? comment in comments) {
+        if (comment
+            case <String, Object?>{
+              'path': final String path,
+              'line': final int line,
+              'body': final String body,
+            }
+            when comment['side'] != 'LEFT' &&
+                comment['in_reply_to_id'] == null) {
+          if (_remarkRule.firstMatch(body)?.group(1) case final String rule) {
+            keys.add(remarkKey(path, line, rule));
+          }
+        }
+      }
+      if (comments.length < 100) {
+        break;
+      }
+    }
+    return keys;
   }
 
   /// Posts [text] as a comment on pull request [number].
